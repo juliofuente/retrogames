@@ -119,33 +119,139 @@
   A.emojiFix = (ch) => { const f = emojiFix(ch); return typeof f === 'string' ? f : ch; };
   const ec = new Map();
   A.dpr = 1;
+  // dibuja el emoji (o su sustituto: círculo/cuadrado de color) centrado en un lienzo de lado s, a tamaño px
+  function paintGlyph(x2, ch, s, px) {
+    const fx = emojiFix(String(ch));
+    if (typeof fx !== 'string') {  // círculo o cuadrado de color dibujado a mano
+      const r = px * 0.42, m = s / 2;
+      const gr = x2.createRadialGradient(m - r * 0.35, m - r * 0.35, r * 0.1, m, m, r * 1.2);
+      gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(0.35, fx[1]); gr.addColorStop(1, fx[1]);
+      x2.fillStyle = gr; x2.beginPath();
+      if (fx[0] === 'o') x2.arc(m, m, r, 0, TAU); else if (x2.roundRect) x2.roundRect(m - r, m - r, 2 * r, 2 * r, r * 0.25); else x2.rect(m - r, m - r, 2 * r, 2 * r);
+      x2.fill(); x2.lineWidth = Math.max(1, r * 0.08); x2.strokeStyle = 'rgba(0,0,0,.25)'; x2.stroke();
+    } else {
+      x2.font = Math.round(px) + 'px ' + EF;
+      x2.textAlign = 'center'; x2.textBaseline = 'middle';
+      x2.fillText(fx, s / 2, s / 2 + px * 0.07);
+    }
+  }
+
+  /* ---------- gráficos pixelados (8 bits) ----------
+     En los juegos (no en los educativos) cada emoji se convierte en un sprite pixelado: se reduce a una rejilla de
+     ~22 puntos, los colores se llevan a una paleta de consola de 32 colores, se le pone un contorno oscuro y se dibuja
+     ampliado sin suavizar. Los bichos, caras y personajes además «botan» un píxel (dos fotogramas, como en las consolas).
+     Los sprites hechos a mano de A.SPRITES (pixelart.js) tienen prioridad sobre la conversión.
+     El jugador lo cambia en la pausa (👾 Píxel / 😀 Emojis); un juego puede desactivarlo con pixel:false. */
+  const PAL = ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436',
+    '#29adff', '#83769c', '#ff77a8', '#ffccaa', '#291814', '#111d35', '#422136', '#125359', '#742f29', '#49333b', '#a28879', '#f3ef7d', '#be1250',
+    '#ff6c24', '#a8e72e', '#00b543', '#065ab5', '#754665', '#ff6e59', '#ff9d81',
+    '#6abe30', '#3e8948', '#9b59d0', '#5b3a8c', '#e0a24a', '#8a8f98', '#3a3f4a', '#f4b41b'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  const OUTLINE = [17, 13, 26];
+  A.pixel = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && A.get('pixel', true) !== false;
+  A.SPRITES = A.SPRITES || {};
+  // ¿tiene vida? (caras, animales, monstruos, personajes): esos «botan» un píxel
+  const LIVE = /[\u{1F400}-\u{1F43F}\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{1F479}-\u{1F47F}\u{1F480}\u{1F916}\u{1F9D9}-\u{1F9DF}\u{1F980}-\u{1F9AE}\u{1F577}\u{1F54A}\u{1F6B6}\u{1F3C3}\u{1F9CD}\u{1F9CE}]/u;
+  const psrc = new Map();
+  const ANIM = { spin: '🪙', glint: '⭐🌟✨💎💍👑🏆🔑🗝️🏅🥇💠🔮💰', flip: '🔥🕯️☄️⚡💥🎇🎆🌋🌊💨' };
+  function animKind(ch) { for (const k in ANIM) if (ANIM[k].includes(ch)) return k; return LIVE.test(ch) ? 'bob' : ''; }
+  const ANIMSPD = { spin: 110, glint: 160, flip: 140, bob: 380 };
+  const near = (r, g, b) => { let bi = 0, bd = 1e9; for (let i = 0; i < PAL.length; i++) { const p = PAL[i], rm = (r + p[0]) / 2, dr = r - p[0], dg = g - p[1], db = b - p[2], dd = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (dd < bd) { bd = dd; bi = i; } } return PAL[bi]; };   // distancia «redmean»: respeta mejor el tono
+  // sprite pequeño (G+2 de lado, con contorno): [fotograma normal, fotograma «botando»|null]
+  function pixSprite(ch, G) {
+    const k = ch + '|' + G; let sp = psrc.get(k); if (sp) return sp;
+    const hand = A.SPRITES[ch];
+    let base;
+    if (hand && hand.frames) base = hand.frames.map((f) => f);
+    else {
+      const R = 96, big = document.createElement('canvas'); big.width = big.height = R;
+      paintGlyph(big.getContext('2d'), ch, R, R / 1.35);
+      const sm = document.createElement('canvas'); sm.width = sm.height = G;
+      const x = sm.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+      x.drawImage(big, 0, 0, G, G);
+      const img = x.getImageData(0, 0, G, G), d = img.data, op = new Uint8Array((G + 2) * (G + 2));
+      const out = document.createElement('canvas'); out.width = out.height = G + 2;
+      const ox = out.getContext('2d'), oi = ox.createImageData(G + 2, G + 2), od = oi.data;
+      for (let yy = 0; yy < G; yy++) for (let xx = 0; xx < G; xx++) {
+        const i = (yy * G + xx) * 4; if (d[i + 3] < 110) continue;
+        const c = near(d[i], d[i + 1], d[i + 2]), j = ((yy + 1) * (G + 2) + xx + 1);
+        od[j * 4] = c[0]; od[j * 4 + 1] = c[1]; od[j * 4 + 2] = c[2]; od[j * 4 + 3] = 255; op[j] = 1;
+      }
+      const W2 = G + 2;
+      // quita las motas: un píxel rodeado (3 de 4 vecinos) de otro color toma ese color, para que no quede «ruido» de la paleta
+      const col = (j) => (od[j * 4] << 16) | (od[j * 4 + 1] << 8) | od[j * 4 + 2];
+      for (let pass = 0; pass < 2; pass++) {
+        const nd = od.slice();
+        for (let yy = 1; yy <= G; yy++) for (let xx = 1; xx <= G; xx++) {
+          const j = yy * W2 + xx; if (!op[j]) continue;
+          const nb = [j - 1, j + 1, j - W2, j + W2].filter((q) => op[q]).map(col); if (nb.length < 3) continue;
+          const me = col(j), cnt = {}; let best = me, bn = 0;
+          for (const c of nb) { cnt[c] = (cnt[c] || 0) + 1; if (cnt[c] > bn) { bn = cnt[c]; best = c; } }
+          if (best !== me && bn >= 3) { nd[j * 4] = best >> 16; nd[j * 4 + 1] = (best >> 8) & 255; nd[j * 4 + 2] = best & 255; }
+        }
+        od.set(nd);
+      }
+      for (let j = 0; j < W2 * W2; j++) {
+        if (op[j]) continue; const xx = j % W2;
+        if ((xx > 0 && op[j - 1]) || (xx < W2 - 1 && op[j + 1]) || (j >= W2 && op[j - W2]) || (j < W2 * (W2 - 1) && op[j + W2])) { od[j * 4] = OUTLINE[0]; od[j * 4 + 1] = OUTLINE[1]; od[j * 4 + 2] = OUTLINE[2]; od[j * 4 + 3] = 255; }
+      }
+      ox.putImageData(oi, 0, 0);
+      base = [out];
+      const mk = (fn) => { const f = document.createElement('canvas'); f.width = f.height = W2; const fx = f.getContext('2d'); fx.imageSmoothingEnabled = false; fn(fx); return f; };
+      const kind = animKind(ch);
+      if (kind === 'bob') base.push(mk((fx) => fx.drawImage(out, 0, -1)));                                   // bichos y caras: botan un píxel
+      else if (kind === 'flip') base.push(mk((fx) => { fx.translate(W2, 0); fx.scale(-1, 1); fx.drawImage(out, 0, 0); }));   // fuego, rayos: parpadean
+      else if (kind === 'spin') {                                                                              // monedas: giran
+        for (const w of [0.66, 0.25, 0.66]) base.push(mk((fx) => { const ww = Math.max(2, Math.round(W2 * w)); fx.drawImage(out, Math.round((W2 - ww) / 2), 0, ww, W2); }));
+      } else if (kind === 'glint') {                                                                           // estrellas, joyas, trofeos: destello
+        let hx = W2 - 4, hy = 3;   // el píxel opaco más arriba a la derecha
+        search: for (let yy = 1; yy < W2 - 1; yy++) for (let xx = W2 - 2; xx > 0; xx--) if (op[yy * W2 + xx]) { hx = xx; hy = yy + 1; break search; }
+        const glint = (fx, r) => { fx.drawImage(out, 0, 0); fx.fillStyle = '#fff1e8'; fx.fillRect(hx, hy, 1, 1); for (let q = 1; q <= r; q++) { fx.fillRect(hx + q, hy, 1, 1); fx.fillRect(hx - q, hy, 1, 1); fx.fillRect(hx, hy + q, 1, 1); fx.fillRect(hx, hy - q, 1, 1); } };
+        base.push(out, mk((fx) => glint(fx, 1)), mk((fx) => glint(fx, 2)), mk((fx) => glint(fx, 1)));
+      }
+    }
+    sp = base; psrc.set(k, sp);
+    if (psrc.size > 1500) psrc.clear();
+    return sp;
+  }
+  A.pixelFrame = () => Math.floor(performance.now() / 380) & 1;
+
   A.emoji = (ctx, ch, x, y, size, o) => {
     size = Math.max(4, Math.round(size));
-    const dpr = A.dpr, k = ch + '|' + size + '|' + dpr;
-    let c = ec.get(k);
-    if (!c) {
-      c = document.createElement('canvas');
-      const s = Math.ceil(size * 1.35 * dpr);
-      c.width = c.height = s;
-      const x2 = c.getContext('2d');
-      const fx = emojiFix(String(ch));
-      if (typeof fx !== 'string') {  // círculo o cuadrado de color dibujado a mano
-        const r = size * dpr * 0.42, m = s / 2;
-        const gr = x2.createRadialGradient(m - r * 0.35, m - r * 0.35, r * 0.1, m, m, r * 1.2);
-        gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(0.35, fx[1]); gr.addColorStop(1, fx[1]);
-        x2.fillStyle = gr; x2.beginPath();
-        if (fx[0] === 'o') x2.arc(m, m, r, 0, TAU); else if (x2.roundRect) x2.roundRect(m - r, m - r, 2 * r, 2 * r, r * 0.25); else x2.rect(m - r, m - r, 2 * r, 2 * r);
-        x2.fill(); x2.lineWidth = Math.max(1, r * 0.08); x2.strokeStyle = 'rgba(0,0,0,.25)'; x2.stroke();
-      } else {
-        x2.font = Math.round(size * dpr) + 'px ' + EF;
-        x2.textAlign = 'center'; x2.textBaseline = 'middle';
-        x2.fillText(fx, s / 2, s / 2 + size * dpr * 0.07);
+    const dpr = A.dpr, pix = A.pixel && size >= 10 && !(o && o.smooth);
+    let k, c;
+    if (pix) {
+      const hand = A.SPRITES[ch];
+      const area = size * 1.35, b = Math.max(1, Math.round(area / 22));          // tamaño de cada «píxel» en px de pantalla (1 en los pequeños: si no, pierden los detalles)
+      const G = hand && hand.frames ? hand.frames[0].width - 2 : Math.max(8, Math.min(26, Math.round(area / b)));
+      const sp = pixSprite(String(ch), G), kd = animKind(String(ch));
+      const fr = sp.length > 1 ? (hand && hand.fps ? Math.floor(performance.now() / (1000 / hand.fps)) % sp.length : kd === 'glint' ? Math.max(0, Math.floor(performance.now() / ANIMSPD.glint) % 14 - 8) % sp.length : Math.floor(performance.now() / (ANIMSPD[kd] || 380)) % sp.length) : 0;
+      const bb = hand && hand.frames ? area / G : b;
+      k = 'p|' + ch + '|' + G + '|' + bb + '|' + dpr + '|' + fr;
+      c = ec.get(k);
+      if (!c) {
+        const s = Math.ceil(bb * (G + 2) * dpr);
+        c = document.createElement('canvas'); c.width = c.height = s;
+        const x2 = c.getContext('2d'); x2.imageSmoothingEnabled = false;
+        x2.drawImage(sp[fr], 0, 0, s, s);
+        c.cs = s / dpr;
+        if (ec.size > 1400) ec.clear();
+        ec.set(k, c);
       }
-      c.cs = s / dpr;
-      if (ec.size > 900) ec.clear();
-      ec.set(k, c);
+    } else {
+      k = ch + '|' + size + '|' + dpr;
+      c = ec.get(k);
+      if (!c) {
+        c = document.createElement('canvas');
+        const s = Math.ceil(size * 1.35 * dpr);
+        c.width = c.height = s;
+        paintGlyph(c.getContext('2d'), ch, s, size * dpr);
+        c.cs = s / dpr;
+        if (ec.size > 1400) ec.clear();
+        ec.set(k, c);
+      }
     }
-    const w = c.cs;
+    const w = c.cs, sm = ctx.imageSmoothingEnabled;
+    if (pix) ctx.imageSmoothingEnabled = false;
     if (o) {
       ctx.save(); ctx.translate(x, y);
       if (o.rot) ctx.rotate(o.rot);
@@ -155,7 +261,9 @@
       ctx.drawImage(c, -w / 2, -w / 2, w, w);
       ctx.restore();
     } else ctx.drawImage(c, x - w / 2, y - w / 2, w, w);
+    if (pix) ctx.imageSmoothingEnabled = sm;
   };
+  A.setPixel = (on) => { A.pixel = !!on; A.set('pixel', A.pixel); ec.clear(); };
 
   /* ---------- transiciones de casilla a casilla ---------- */
   // Para juegos de tablero: en vez de dibujar cada pieza en su casilla de golpe, se dibuja donde devuelve
@@ -275,11 +383,33 @@
     return ac;
   }
   A.audio = actx;
+  /* ---------- sonido de 8 bits (como una consola de los 80) ----------
+     En los juegos (no en los educativos), las ondas se cambian por las de un chip: pulsos del 50 %, 25 % y 12,5 %,
+     triángulo de 4 bits para los bajos y ruido de registro (LFSR) para golpes y percusión. */
+  A.chip = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname);
+  let CW = null, chipNoise = null;
+  function chipWaves(c) {
+    if (CW) return CW;
+    const N = 48, pulse = (d) => { const re = new Float32Array(N), im = new Float32Array(N); for (let n = 1; n < N; n++) re[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * d); return c.createPeriodicWave(re, im); };
+    const tri = (() => { const L = 32, w = []; for (let i = 0; i < L; i++) { const st = i < 16 ? 15 - i : i - 16; w.push(st / 7.5 - 1); }   // 16 escalones de bajada y 16 de subida
+      const re = new Float32Array(N), im = new Float32Array(N);
+      for (let n = 1; n < N; n++) { let a = 0, b = 0; for (let i = 0; i < L; i++) { const ph = 2 * Math.PI * n * i / L; a += w[i] * Math.cos(ph); b += w[i] * Math.sin(ph); } re[n] = 2 * a / L; im[n] = 2 * b / L; }
+      return c.createPeriodicWave(re, im); })();
+    CW = { square: pulse(0.5), p25: pulse(0.25), sawtooth: pulse(0.125), triangle: tri, sine: tri };
+    // ruido de 15 bits como el de la NES (más «metálico» que el ruido blanco)
+    chipNoise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = chipNoise.getChannelData(0); let reg = 1, v = 1, hold = 0; const per = Math.max(1, Math.round(c.sampleRate / 22000));
+    for (let i = 0; i < d.length; i++) { if (hold-- <= 0) { const bit = (reg ^ (reg >> 1)) & 1; reg = (reg >> 1) | (bit << 14); v = reg & 1 ? 1 : -1; hold = per; } d[i] = v * 0.8; }
+    return CW;
+  }
+  // pone la onda de chip a un oscilador (type: square | p25 | sawtooth | triangle | sine)
+  A.chipWave = (o, type) => { if (!A.chip || !ac) { o.type = type === 'p25' ? 'square' : type; return; } const w = chipWaves(ac)[type]; if (w) o.setPeriodicWave(w); else o.type = type; };
+  const noiseOf = () => (A.chip && ac ? (chipWaves(ac), chipNoise) : noiseBuf);
   A.tone = (f, d = 0.1, type = 'square', v = 0.1, slide = 0, delay = 0) => {
     if (A.muted) return; const c = actx(); if (!c) return;
     f *= A.voice.mul;
     const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t);
+    A.chipWave(o, type); o.frequency.setValueAtTime(f, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide * A.voice.mul), t + d);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + d + 0.05);
@@ -287,7 +417,7 @@
   A.noise = (d = 0.3, v = 0.2, freq = 0, delay = 0) => {
     if (A.muted) return; const c = actx(); if (!c) return;
     const t = c.currentTime + delay, s = c.createBufferSource(), g = c.createGain();
-    s.buffer = noiseBuf; s.loop = true;
+    s.buffer = noiseOf(); s.loop = true;
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     if (freq) { const bq = c.createBiquadFilter(); bq.type = 'bandpass'; bq.Q.value = 1.2; bq.frequency.setValueAtTime(freq, t); bq.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.25), t + d); s.connect(bq); bq.connect(g); }
     else s.connect(g);
@@ -336,18 +466,24 @@
         if (style === 'waltz' && (i === 4 || i === 8)) hat.push(s);
       }
     }
-    return { bpm: cfg.bpm || 120, wave: cfg.wave || 'square', bwave: cfg.bwave || 'triangle', lead, bass, kick: new Set(kick), snare: new Set(snare), hat: new Set(hat), vol: cfg.vol || 1 };
+    // arpegio de acordes (3.ª voz, muy rápido y flojito): el sonido típico de las bandas sonoras de 8 bits
+    const arp = style === 'chill' || style === 'waltz' ? null : prog.map((ch) => [deg(ch), deg(ch + 2), deg(ch + 4)]);
+    return { bpm: cfg.bpm || 120, wave: cfg.wave || 'square', bwave: cfg.bwave || 'triangle', lead, bass, kick: new Set(kick), snare: new Set(snare), hat: new Set(hat), vol: cfg.vol || 1, arp };
   }
   function note(t, midi, dur, wave, v) {
     const f = 440 * Math.pow(2, (midi - 69) / 12), o = ac.createOscillator(), g = ac.createGain();
-    o.type = wave; o.frequency.value = f;
+    A.chipWave(o, wave); o.frequency.value = f;
+    if (A.chip && dur > 0.28 && wave !== 'triangle') {   // vibrato en las notas largas, como en los juegos de 8 bits
+      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.012, t + 0.18);
+      lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(musBus); o.start(t); o.stop(t + dur + 0.05);
   }
   function drum(t, kind) {
     if (kind === 'k') { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12); g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.2); return; }
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    s.buffer = noiseBuf; f.type = kind === 's' ? 'bandpass' : 'highpass'; f.frequency.value = kind === 's' ? 1800 : 7000;
+    s.buffer = noiseOf(); f.type = kind === 's' ? 'bandpass' : 'highpass'; f.frequency.value = kind === 's' ? 1800 : 7000;
     const d = kind === 's' ? 0.12 : 0.04;
     g.gain.setValueAtTime(kind === 's' ? 0.16 : 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     s.connect(f); f.connect(g); g.connect(musBus); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
@@ -360,6 +496,7 @@
       const l = S.lead[s]; if (l) note(t, l.m, stepDur * l.len * 1.6, S.wave, 0.045 * S.vol);
       const b = S.bass[s]; if (b) note(t, b.m, stepDur * b.len * 1.8, S.bwave, 0.07 * S.vol);
       if (S.kick.has(s)) drum(t, 'k'); if (S.snare.has(s)) drum(t, 's'); if (S.hat.has(s)) drum(t, 'h');
+      if (A.chip && S.arp && (M.step >> 6) % 2 === 1) { const ch = S.arp[(s >> 4) % S.arp.length]; for (let q = 0; q < 2; q++) note(t + q * stepDur / 2, ch[(s * 2 + q) % 3] + 12, stepDur / 2 * 0.9, 'sawtooth', 0.016 * S.vol); }   // cada dos vueltas
       M.step++; M.nextT += stepDur;
     }
   }
@@ -450,6 +587,9 @@
     const hasLevels = def.levels != null;
     const MODES = { easy: ['😊', 'Fácil', 'Easy'], normal: ['🙂', 'Normal', 'Normal'], hard: ['😈', 'Difícil', 'Hard'] };
     let MODE = A.get('mode_' + def.id, A.get('mode', 'normal')); if (!MODES[MODE]) MODE = 'normal';
+    // gráficos pixelados: en todos los juegos salvo los educativos y los que digan pixel:false
+    const PIXOK = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && def.pixel !== false;
+    if (!PIXOK) A.pixel = false;
     let infinite = !A.playable && CANINF && A.get('inf_' + def.id, A.get('inf', false)) === true;
     const KEY = (k) => k + '_' + def.id + (MODE === 'normal' ? '' : '_' + MODE) + (infinite ? '_inf' : '');
     const unlockedOf = () => infinite ? Math.max(1, A.get(KEY('lv'), 1)) : Math.min(A.get(KEY('lv'), 1), def.levels || 1);
@@ -717,7 +857,7 @@
       if (TV) { focusEl = null; const f = ov.querySelector('.pri') || focusables()[0]; setFocus(f); }
     }
     function hide() { ov.classList.remove('on'); focusEl = null; }
-    const toggles = () => `<button class="b sm" data-act="mute">${A.muted ? '🔇' : '🔊'} ${T('Sonido', 'Sound')}</button><button class="b sm" data-act="music">${A.musicOn ? '🎵' : '🚫'} ${T('Música', 'Music')}</button>`;
+    const toggles = () => `<button class="b sm" data-act="mute">${A.muted ? '🔇' : '🔊'} ${T('Sonido', 'Sound')}</button><button class="b sm" data-act="music">${A.musicOn ? '🎵' : '🚫'} ${T('Música', 'Music')}</button>${PIXOK ? `<button class="b sm" data-act="pixel">${A.pixel ? T('👾 Píxel', '👾 Pixel') : T('😀 Emojis', '😀 Emoji')}</button>` : ''}`;
     // botón 📱/📺: en 'seleccionable', y también cuando el modo TV viene forzado por la URL en un aparato que no es una tele
     const tvForced = () => TV && !(window.arcadeTVDetectado && window.arcadeTVDetectado());
     const modeBtn = () => A.config.modo === 'seleccionable' || (tvForced() && A.config.modo !== 'modotv') ? `<button class="b sm ghost" data-act="tvmode">${TV ? T('📱 Modo móvil', '📱 Mobile mode') : T('📺 Modo TV', '📺 TV mode')}</button>` : '';
@@ -961,6 +1101,7 @@
         location.href = location.pathname + (qs ? '?' + qs : '');
       }
       else if (act === 'mute') { A.muted = !A.muted; A.set('muted', A.muted); b.innerHTML = (A.muted ? '🔇' : '🔊') + ' ' + T('Sonido', 'Sound'); }
+      else if (act === 'pixel') { A.setPixel(!A.pixel); b.innerHTML = A.pixel ? T('👾 Píxel', '👾 Pixel') : T('😀 Emojis', '😀 Emoji'); if (def.pixelChange) def.pixelChange(g, A.pixel); }
       else if (act === 'music') { A.musicOn = !A.musicOn; A.set('music', A.musicOn); b.innerHTML = (A.musicOn ? '🎵' : '🚫') + ' ' + T('Música', 'Music'); }
       else if (act === 'lang') { const nl = EN ? 'es' : 'en'; if (window.arcadeElegirIdioma) arcadeElegirIdioma(nl); if (SITE) { location.href = SITE.play + location.search.replace(/([?&])lang=[a-z]+&?/, '$1').replace(/[?&]$/, ''); return; } try { const u = new URLSearchParams(location.search); u.set('lang', nl); location.search = '?' + u.toString(); } catch (_) { location.reload(); } }
     });

@@ -119,6 +119,18 @@ Cada página puede definir, **antes** de cargar `config.js` y `common.js`:
 - `g.lv` (dificultad interna 1…`cap`) se reparte por 60–120 niveles según el modo (`g.mode`: easy/normal/hard).
 - `g.speed` escala el `dt` que recibe `update` (empieza más lento y cada nivel arranca a medio gas).
 
+## Gráficos pixelados y sonido de 8 bits
+En todos los juegos (no en los educativos) `Arcade.emoji` convierte cada emoji en un sprite pixelado: lo reduce a una
+rejilla de ~22 puntos, lleva los colores a una paleta de consola (PICO-8 + 8 tonos), quita las motas, le pone un contorno
+oscuro y lo dibuja ampliado sin suavizar. Los sprites se guardan en caché, así que no cuesta nada al dibujar.
+Animaciones automáticas: caras, animales, monstruos y personajes botan un píxel (2 fotogramas); las monedas 🪙 giran;
+estrellas, joyas, coronas y trofeos destellan; el fuego, los rayos y las explosiones parpadean.
+El sonido usa las ondas de un chip de 8 bits: pulsos del 50/25/12,5 %, triángulo de 4 bits para el bajo, ruido de
+registro (LFSR) para la percusión, vibrato en las notas largas y arpegios de acordes en la música.
+- El jugador lo cambia en la pausa: «👾 Píxel» / «😀 Emojis» (se recuerda).
+- Un juego puede quedarse con emojis con `pixel: false` en `Arcade.game({...})`, o dibujar uno suelto suave con `{ smooth: true }`.
+- `Arcade.SPRITES['🐸'] = { frames: [canvas, canvas…], fps: 4 }` pone un sprite hecho a mano (lienzos de 18×18 con contorno incluido).
+
 ## Probar en local
 
 Desde la raíz del repositorio:
