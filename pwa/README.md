@@ -124,7 +124,11 @@ En todos los juegos (no en los educativos) `Arcade.emoji` convierte cada emoji e
 rejilla de ~22 puntos, lleva los colores a una paleta de consola (PICO-8 + 8 tonos), quita las motas, le pone un contorno
 oscuro y lo dibuja ampliado sin suavizar. Los sprites se guardan en caché, así que no cuesta nada al dibujar.
 Animaciones automáticas: caras, animales, monstruos y personajes botan un píxel (2 fotogramas); las monedas 🪙 giran;
-estrellas, joyas, coronas y trofeos destellan; el fuego, los rayos y las explosiones parpadean.
+estrellas, joyas, coronas y trofeos destellan; el fuego, los rayos y las explosiones parpadean; pájaros, murciélagos e
+insectos aletean; los peces se mecen; fantasmas y globos flotan; árboles, flores y banderas se mueven con el viento; los
+corazones laten; remolinos y engranajes giran; las bombas tienen la mecha encendida y los vehículos vibran.
+También van pixeladas las partículas, el confeti y los anillos, y los textos del juego (puntos, carteles) y el marcador
+usan una letra de 8 bits (Press Start 2P, licencia OFL, en `fonts/`). Encima, unas líneas de barrido muy suaves de tele de tubo.
 El sonido usa las ondas de un chip de 8 bits: pulsos del 50/25/12,5 %, triángulo de 4 bits para el bajo, ruido de
 registro (LFSR) para la percusión, vibrato en las notas largas y arpegios de acordes en la música.
 - El jugador lo cambia en la pausa: «👾 Píxel» / «😀 Emojis» (se recuerda).

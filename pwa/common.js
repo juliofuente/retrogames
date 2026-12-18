@@ -145,16 +145,30 @@
   const PAL = ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436',
     '#29adff', '#83769c', '#ff77a8', '#ffccaa', '#291814', '#111d35', '#422136', '#125359', '#742f29', '#49333b', '#a28879', '#f3ef7d', '#be1250',
     '#ff6c24', '#a8e72e', '#00b543', '#065ab5', '#754665', '#ff6e59', '#ff9d81',
-    '#6abe30', '#3e8948', '#9b59d0', '#5b3a8c', '#e0a24a', '#8a8f98', '#3a3f4a', '#f4b41b'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    '#6abe30', '#3e8948', '#9b59d0', '#5b3a8c', '#e0a24a', '#8a8f98', '#3a3f4a', '#f4b41b', '#e43b44', '#c42430'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
   const OUTLINE = [17, 13, 26];
   A.pixel = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && A.get('pixel', true) !== false;
   A.SPRITES = A.SPRITES || {};
   // ¿tiene vida? (caras, animales, monstruos, personajes): esos «botan» un píxel
   const LIVE = /[\u{1F400}-\u{1F43F}\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}\u{1F970}-\u{1F97A}\u{1F479}-\u{1F47F}\u{1F480}\u{1F916}\u{1F9D9}-\u{1F9DF}\u{1F980}-\u{1F9AE}\u{1F577}\u{1F54A}\u{1F6B6}\u{1F3C3}\u{1F9CD}\u{1F9CE}]/u;
   const psrc = new Map();
-  const ANIM = { spin: '🪙', glint: '⭐🌟✨💎💍👑🏆🔑🗝️🏅🥇💠🔮💰', flip: '🔥🕯️☄️⚡💥🎇🎆🌋🌊💨' };
+  // tipo de animación de cada sprite (en orden: el primero que encaje)
+  const ANIM = {
+    spin: '🪙', glint: '⭐🌟✨💎💍👑🏆🔑🗝️🏅🥇💠🔮💰🎁', flip: '🔥🕯️☄️⚡💥🎇🎆🌋🌊💨',
+    flap: '🦇🐦🦅🦆🦉🐝🦋🐞🪲🦟🪰🕊️🐤🐥🦜🦩🐓🪽🐉🐲🦚', swim: '🐟🐠🐡🦈🐙🦑🐬🐳🐋🦐🦞🦀🐊', float: '👻🎈🫧☁️🛸🪁',
+    sway: '🌲🌳🌴🌵🌻🌸🌷🌹🍀🌿🌱🌾🎋🎄🍄🪴🏁🚩🎏', pulse: '❤️💖💗💓💛💚💙💜🧡🤍🖤💔⭕🎯🚨', rot: '🌀⚙️💫🌪️🎡🥏🪃🎰🛞☯️',
+    fuse: '💣🧨', shake: '🚗🚕🚙🚌🏎️🚓🚑🚒🚜🚀🚂🚃🛵🏍️🚲✈️🚁🛶🚤⛵🚢🤖',
+  };
   function animKind(ch) { for (const k in ANIM) if (ANIM[k].includes(ch)) return k; return LIVE.test(ch) ? 'bob' : ''; }
-  const ANIMSPD = { spin: 110, glint: 160, flip: 140, bob: 380 };
+  const ANIMSPD = { spin: 110, glint: 160, flip: 140, bob: 380, flap: 120, swim: 260, float: 300, sway: 420, pulse: 140, rot: 150, fuse: 90, shake: 90 };
+  // letra pixelada (Press Start 2P, licencia OFL) para textos que salen en el juego: puntos, avisos, carteles
+  A.PXFONT = '"PressStart", ui-monospace, monospace';
+  let pxFontOk = false;
+  try {
+    const src = (document.currentScript && document.currentScript.src || '').replace(/[^/?#]*([?#].*)?$/, '');
+    if (src && window.FontFace) new FontFace('PressStart', 'url(' + src + 'fonts/press-start-2p.woff2)').load().then((f) => { document.fonts.add(f); pxFontOk = true; }).catch(() => {});
+  } catch (e) { /* sin letra pixelada */ }
+  A.pxText = () => A.pixel && pxFontOk;
   const near = (r, g, b) => { let bi = 0, bd = 1e9; for (let i = 0; i < PAL.length; i++) { const p = PAL[i], rm = (r + p[0]) / 2, dr = r - p[0], dg = g - p[1], db = b - p[2], dd = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (dd < bd) { bd = dd; bi = i; } } return PAL[bi]; };   // distancia «redmean»: respeta mejor el tono
   // sprite pequeño (G+2 de lado, con contorno): [fotograma normal, fotograma «botando»|null]
   function pixSprite(ch, G) {
@@ -202,6 +216,27 @@
       else if (kind === 'flip') base.push(mk((fx) => { fx.translate(W2, 0); fx.scale(-1, 1); fx.drawImage(out, 0, 0); }));   // fuego, rayos: parpadean
       else if (kind === 'spin') {                                                                              // monedas: giran
         for (const w of [0.66, 0.25, 0.66]) base.push(mk((fx) => { const ww = Math.max(2, Math.round(W2 * w)); fx.drawImage(out, Math.round((W2 - ww) / 2), 0, ww, W2); }));
+      } else if (kind === 'flap') {                                                                            // alas: se aplasta y estira
+        base.push(mk((fx) => fx.drawImage(out, 0, Math.round(W2 * 0.15), W2, Math.round(W2 * 0.7))), out, mk((fx) => fx.drawImage(out, 0, -1)));
+      } else if (kind === 'swim') {                                                                            // nadar: se mece a los lados
+        base.push(mk((fx) => fx.drawImage(out, 1, 0)), out, mk((fx) => fx.drawImage(out, -1, 0)));
+      } else if (kind === 'float') {                                                                           // flotar: sube y baja despacio
+        base.push(mk((fx) => fx.drawImage(out, 0, -1)), mk((fx) => fx.drawImage(out, 0, -2)), mk((fx) => fx.drawImage(out, 0, -1)));
+      } else if (kind === 'sway') {                                                                            // plantas y banderas: la mitad de arriba se mece
+        const half = Math.round(W2 * 0.55), sw = (d) => mk((fx) => { fx.drawImage(out, 0, half, W2, W2 - half, 0, half, W2, W2 - half); fx.drawImage(out, 0, 0, W2, half, d, 0, W2, half); });
+        base.push(sw(1), out, sw(-1));
+      } else if (kind === 'pulse') {                                                                           // corazones: laten
+        const z = Math.max(2, Math.round(W2 * 0.12));
+        base.push(mk((fx) => fx.drawImage(out, -z / 2, -z / 2, W2 + z, W2 + z)), out, out, out);
+      } else if (kind === 'rot') {                                                                             // remolinos, engranajes: giran
+        for (const a of [1, 2, 3]) base.push(mk((fx) => { fx.translate(W2 / 2, W2 / 2); fx.rotate(a * Math.PI / 2); fx.drawImage(out, -W2 / 2, -W2 / 2); }));
+      } else if (kind === 'fuse') {                                                                            // mecha encendida
+        let hx = W2 - 3, hy = 2;
+        search2: for (let yy = 1; yy < W2 - 1; yy++) for (let xx = W2 - 2; xx > 0; xx--) if (op[yy * W2 + xx]) { hx = xx; hy = yy; break search2; }
+        const spark = (cols) => mk((fx) => { fx.drawImage(out, 0, 0); cols.forEach((c, i) => { fx.fillStyle = c; fx.fillRect(hx + [0, 1, -1, 0][i], hy + [-1, 0, 0, -2][i], 1, 1); }); });
+        base.length = 0; base.push(spark(['#ffec27', '#ff6c24', '#ffa300']), spark(['#fff1e8', '#ffec27', '#ff004d', '#ffa300']));
+      } else if (kind === 'shake') {                                                                           // motores: vibran
+        base.push(mk((fx) => fx.drawImage(out, 0, -1)));
       } else if (kind === 'glint') {                                                                           // estrellas, joyas, trofeos: destello
         let hx = W2 - 4, hy = 3;   // el píxel opaco más arriba a la derecha
         search: for (let yy = 1; yy < W2 - 1; yy++) for (let xx = W2 - 2; xx > 0; xx--) if (op[yy * W2 + xx]) { hx = xx; hy = yy + 1; break search; }
@@ -263,7 +298,7 @@
     } else ctx.drawImage(c, x - w / 2, y - w / 2, w, w);
     if (pix) ctx.imageSmoothingEnabled = sm;
   };
-  A.setPixel = (on) => { A.pixel = !!on; A.set('pixel', A.pixel); ec.clear(); };
+  A.setPixel = (on) => { A.pixel = !!on; A.set('pixel', A.pixel); ec.clear(); try { document.documentElement.classList.toggle('pix', A.pixel); } catch (e) { /* nada */ } };
 
   /* ---------- transiciones de casilla a casilla ---------- */
   // Para juegos de tablero: en vez de dibujar cada pieza en su casilla de golpe, se dibuja donde devuelve
@@ -590,6 +625,7 @@
     // gráficos pixelados: en todos los juegos salvo los educativos y los que digan pixel:false
     const PIXOK = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && def.pixel !== false;
     if (!PIXOK) A.pixel = false;
+    try { document.documentElement.classList.toggle('pix', A.pixel); } catch (e) { /* nada */ }
     let infinite = !A.playable && CANINF && A.get('inf_' + def.id, A.get('inf', false)) === true;
     const KEY = (k) => k + '_' + def.id + (MODE === 'normal' ? '' : '_' + MODE) + (infinite ? '_inf' : '');
     const unlockedOf = () => infinite ? Math.max(1, A.get(KEY('lv'), 1)) : Math.min(A.get(KEY('lv'), 1), def.levels || 1);
@@ -1108,7 +1144,7 @@
     $('hP').addEventListener('click', () => { actx(); if (g.demoOn) { endDemo(); return; } if (g.state === 'play') pause(); else if (g.state === 'pause') resume(); });
 
     /* --- tamaño --- */
-    let vign = null;
+    let vign = null, scanPat = null;
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2.5); A.dpr = dpr;
       const w = window.innerWidth, h = window.innerHeight;
@@ -1424,9 +1460,24 @@
       def.draw(g, ctx);
       drawAmbient();
       if (tvdef && tvdef.targets && g.state === 'play' && !g.demoOn) drawCursor();
-      for (const r of g.rings) { ctx.globalAlpha = 1 - r.t; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - r.t) + 1; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (0.2 + r.t * 0.8), 0, TAU); ctx.stroke(); }
+      const PX = A.pixel, q3 = (v) => Math.round(v / 3) * 3, stepA = (a) => Math.ceil(a * 4) / 4;   // en modo píxel: rejilla de 3 px y transparencia a saltos
+      for (const r of g.rings) {
+        const rr = r.r * (0.2 + r.t * 0.8);
+        if (PX) {   // anillo de cuadraditos
+          const bs = Math.max(3, Math.round((r.w * (1 - r.t) + 1) / 3) * 3), n = Math.max(8, Math.round(TAU * rr / (bs * 1.7)));
+          ctx.globalAlpha = stepA(1 - r.t); ctx.fillStyle = r.color;
+          for (let i = 0; i < n; i++) { const a = i / n * TAU; ctx.fillRect(q3(r.x + Math.cos(a) * rr) - bs / 2, q3(r.y + Math.sin(a) * rr) - bs / 2, bs, bs); }
+        } else { ctx.globalAlpha = 1 - r.t; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - r.t) + 1; ctx.beginPath(); ctx.arc(r.x, r.y, rr, 0, TAU); ctx.stroke(); }
+      }
       ctx.globalAlpha = 1;
       for (const p of g.parts) {
+        if (PX && !p.emoji) {   // partículas pixeladas: cuadrados en rejilla, sin girar, que se apagan a saltos
+          const al = Math.max(0, p.life / p.max), b = Math.max(3, q3(p.size * (p.sq ? 1.4 : 1.2 * (0.5 + al * 0.5))));
+          ctx.globalAlpha = p.sq ? Math.min(1, stepA(al * 2)) : stepA(al); ctx.fillStyle = p.color || '#fff';
+          if (p.sq) { const tw = Math.sin(p.rot + p.life * 9) > 0; ctx.fillRect(q3(p.x), q3(p.y), tw ? b * 2 : b, tw ? b : b * 2); }   // confeti que da vueltas
+          else ctx.fillRect(q3(p.x) - b / 2, q3(p.y) - b / 2, b, b);
+          ctx.globalAlpha = 1; continue;
+        }
         const al = Math.max(0, p.life / p.max);
         if (p.emoji) A.emoji(ctx, p.emoji, p.x, p.y, p.size, { alpha: al, rot: p.rot });
         else if (p.sq) { ctx.globalAlpha = Math.min(1, al * 2); ctx.fillStyle = p.color; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.size, -p.size * 0.5, p.size * 2, p.size); ctx.restore(); ctx.globalAlpha = 1; }
@@ -1437,7 +1488,8 @@
       for (const f of g.floats) {
         const pop = 1 + Math.max(0, f.life - 0.82) * 3;
         ctx.globalAlpha = Math.min(1, f.life * 2);
-        A.txt(ctx, f.text, f.x, f.y, f.size * pop, f.color, 'center', 900, 'rgba(0,0,0,.6)', TFONT);
+        if (A.pxText()) { const fs = Math.round(f.size * 0.62 * pop); A.txt(ctx, f.text, Math.round(f.x) + 2, Math.round(f.y) + 2, fs, 'rgba(0,0,0,.75)', 'center', 400, null, A.PXFONT); A.txt(ctx, f.text, Math.round(f.x), Math.round(f.y), fs, f.color, 'center', 400, null, A.PXFONT); }
+        else A.txt(ctx, f.text, f.x, f.y, f.size * pop, f.color, 'center', 900, 'rgba(0,0,0,.6)', TFONT);
         ctx.globalAlpha = 1;
       }
       if (vign) { ctx.fillStyle = vign; ctx.fillRect(0, 0, g.W, g.H); }
@@ -1445,9 +1497,9 @@
         const b = g.banner, k = Math.min(1, (b.max - b.t) * 6, b.t * 3), sc = 0.7 + 0.3 * Math.min(1, (b.max - b.t) * 5);
         ctx.globalAlpha = k;
         ctx.save(); ctx.translate(g.W / 2, g.H * 0.42); ctx.scale(sc, sc);
-        const fs = Math.min(52, g.W / 8.5);
-        A.txt(ctx, b.text, 3, 4, fs, 'rgba(0,0,0,.45)', 'center', 900, null, TFONT);
-        A.txt(ctx, b.text, 0, 0, fs, '#fff', 'center', 900, accent, TFONT);
+        const PT = A.pxText(), fs = PT ? Math.min(34, g.W / (Math.max(8, A.L(String(b.text)).length) * 1.1)) : Math.min(52, g.W / 8.5);
+        if (PT) { A.txt(ctx, b.text, 4, 4, fs, 'rgba(0,0,0,.6)', 'center', 400, null, A.PXFONT); A.txt(ctx, b.text, 0, 0, fs, accent, 'center', 400, null, A.PXFONT); A.txt(ctx, b.text, 0, -3, fs, '#fff', 'center', 400, null, A.PXFONT); }
+        else { A.txt(ctx, b.text, 3, 4, fs, 'rgba(0,0,0,.45)', 'center', 900, null, TFONT); A.txt(ctx, b.text, 0, 0, fs, '#fff', 'center', 900, accent, TFONT); }
         if (b.sub) A.txt(ctx, b.sub, 0, fs * 0.95, 18, '#fff', 'center', 800, 'rgba(0,0,0,.6)');
         ctx.restore(); ctx.globalAlpha = 1;
       }
@@ -1456,6 +1508,10 @@
       if (g.iris > 0) {
         const r = Math.hypot(g.W, g.H) * 0.6 * Math.pow(g.iris, 1.4);
         ctx.fillStyle = def.bg ? def.bg[1] : '#000'; ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.arc(g.W / 2, g.H / 2, Math.max(1, r), 0, TAU, true); ctx.fill('evenodd');
+      }
+      if (A.pixel && !SHOT) {   // líneas de barrido muy suaves, como en una tele de tubo
+        if (!scanPat) { const sc = document.createElement('canvas'); sc.width = 1; sc.height = 3; const sx = sc.getContext('2d'); sx.fillStyle = 'rgba(0,0,0,.10)'; sx.fillRect(0, 2, 1, 1); scanPat = ctx.createPattern(sc, 'repeat'); }
+        ctx.fillStyle = scanPat; ctx.fillRect(0, 0, g.W, g.H);
       }
       ctx.restore();
     }

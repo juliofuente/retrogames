@@ -228,3 +228,8 @@ html.tv .howto summary { font-size: 16px; }
 .lvpick .b.sm { min-width: 40px; }
 .lvpick .lvgo { white-space: nowrap; }
 .b.fav.on { background: #ff6b9d; color: #fff; }
+
+/* gráficos pixelados (modo 👾 Píxel): marcador con letra de 8 bits y esquinas rectas */
+html.pix .pill b { font-family: "PressStart", ui-monospace, monospace; font-size: 13px; line-height: 1.5; }
+html.pix .pill, html.pix .hb { border-radius: 4px; }
+html.pix .pill { border-width: 2px; box-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
