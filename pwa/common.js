@@ -808,7 +808,7 @@
       g.state = 'win'; M.stop(); A.sfx.win(); A.buzz([40, 60, 40]); g.fc.t = 0; g.mood('win', 99);
       if (stars == null) { const lost = g.lvLives - g.lives; stars = def.lives === 0 ? 3 : lost <= 0 ? 3 : lost === 1 ? 2 : 1; }
       const total = infinite ? Infinity : def.levels;
-      if (g.demoOn) { g.confetti(70); setTimeout(() => endDemo(), 2200); return; }
+      if (g.demoOn) { g.confetti(70); if (REC && (!hasLevels || g.level < def.levels) && g.level < (def.levels || 12) * 0.45) { setTimeout(() => { if (g.demoOn) { g.state = 'play'; g.level = Math.min(def.levels || 1e9, g.level + Math.max(1, Math.round((def.levels || 12) / 12))); begin(); } }, 1200); return; } setTimeout(() => endDemo(), 2200); return; }   // en los vídeos la demo sigue al nivel siguiente: se ve cómo se complica
       if (g.level + 1 > g.unlocked && g.level < total) { g.unlocked = g.level + 1; A.set(KEY('lv'), g.unlocked); }
       saveBest();
       g.confetti(70); g.flash('#ffffff', 0.25);
@@ -1670,6 +1670,22 @@
       const bg = def.bg || ['#2b1a5c', '#1a1033'];
       const CUST = (def.recScene && def.recScene(g, Q)) || (def.quiz && Q.has('quiz') ? quizScene(Q) : null);   // escena propia (retos de Cerillas…) o la de reto común
       let f = 0, idle = 0; const total = Math.round((CUST ? CUST.dur : DUR) * FPS);
+      // reloj virtual para los setTimeout de los juegos también en las demos: así lo que espera «1,1 s» espera 1,1 s del
+      // vídeo y no del ordenador (antes, con el ordenador lento, las pausas del juego salían más cortas o no llegaban)
+      let recTimers = null;
+      if (!CUST && !window.__realSetTimeout) {
+        window.__realSetTimeout = window.setTimeout.bind(window);
+        let vt = 0, vq = [], vid = 1;
+        window.setTimeout = (fn, ms, ...a) => { const id = vid++; if (typeof fn === 'function') vq.push({ id, at: vt + (+ms || 0), fn, a }); return id; };
+        window.clearTimeout = (id) => { vq = vq.filter((x) => x.id !== id); };
+        recTimers = (ms) => {
+          vt += ms;
+          for (let k = 0; k < 200; k++) {
+            let i = -1; for (let j = 0; j < vq.length; j++) if (vq[j].at <= vt && (i < 0 || vq[j].at < vq[i].at)) i = j;
+            if (i < 0) return; const x = vq.splice(i, 1)[0]; try { x.fn(...x.a); } catch (e) { console.error(e); }
+          }
+        };
+      }
       const card = (k, outro) => {   // cartela de entrada y de salida, pintada encima del juego
         ctx.setTransform(A.dpr, 0, 0, A.dpr, 0, 0); ctx.globalAlpha = k;
         const gr = ctx.createLinearGradient(0, 0, 0, g.H); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); ctx.fillStyle = gr; ctx.fillRect(0, 0, g.W, g.H);
@@ -1699,12 +1715,20 @@
             return { frame: f, done: f >= total, state: 'scene' };
           }
           for (let i = 0; i < n && f < total; i++) {
-            step(1 / FPS); f++;
+            step(1 / FPS); f++; if (recTimers) recTimers(1000 / FPS);
             // si la demo acaba (fin de partida, menú…), vuelve a empezar al momento
             if (g.state === 'play' && g.demoOn) idle = 0; else if ((idle += 1 / FPS) > 1.5) { idle = 0; hide(); startDemo(); }
           }
           const t = f / FPS, kin = IN > 0 ? Math.min(1, Math.max(0, (IN - t) / 0.5)) : 0, kout = OUT > 0 ? Math.min(1, Math.max(0, (t - (DUR - OUT)) / 0.5)) : 0;
           if (kin > 0) card(kin, false); else if (kout > 0) card(kout, true);
+          // la dirección del juego, siempre a la vista durante la partida: debajo del marcador, por encima de la zona
+          // que tapan los botones de TikTok/YouTube (derecha y abajo); con latido y brillo como en los retos
+          if (kin < 1 && kout < 1 && Q.get('pill') !== '0') {
+            const m = Math.min(g.W, g.H), sz = Math.max(16, m * 0.036), hb = (hud.getBoundingClientRect().bottom || 48);
+            ctx.setTransform(A.dpr, 0, 0, A.dpr, 0, 0); ctx.globalAlpha = Math.min(1, (1 - kin) * 1.5, (1 - kout) * 1.5);
+            A.urlPill(ctx, window.arcadeRec.info.url, g.W / 2, Math.max(hb + sz * 1.3, g.H * 0.11), sz, t, A.TFONT || A.FONT, g.W * 0.8);
+            ctx.globalAlpha = 1;
+          }
           const cover = kin >= 1 || kout >= 1; hud.style.visibility = cover ? 'hidden' : ''; ov.style.visibility = cover ? 'hidden' : '';
           return { frame: f, done: f >= total, state: g.state };
         },

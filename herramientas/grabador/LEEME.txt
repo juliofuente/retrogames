@@ -81,6 +81,11 @@ Tiempos: cada fotograma lleva unos 100–150 ms (captura a 1080×1920), así que
 --paralelo 3 o 4 se graban varios a la vez. Los juegos educativos que van aparte (carpeta educativos/) no tienen modo
 grabación: el programa los salta.
 
+Demos (dic 2026): durante toda la partida sale arriba, debajo del marcador, la dirección del juego en una pastilla
+amarilla con latido y brillo (fuera de la zona que tapan los botones de TikTok y YouTube); con &pill=0 no sale.
+La demo ya no se queda en el nivel 1: al superar uno salta unos cuantos niveles (hasta el 45 % del juego), para que se
+vea cómo se complica. Las pausas del juego (setTimeout) van con el reloj del vídeo, no con el del ordenador.
+
 Modo grabación en la página (por si se quiere usar desde otro programa)
   URL: /<id>/es?rec=1&fps=30&dur=75&intro=3&outro=4&site=<host que sale en la cartela final>
   window.arcadeRec.ready            true cuando ya se puede grabar
