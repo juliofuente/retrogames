@@ -145,7 +145,7 @@ function pwa_files(): array { $o = []; foreach (glob(__DIR__ . '/pwa/*.html') ?:
 /* ───────── página ───────── */
 function page(string $title, string $body, string $tab = ''): void {
   global $SITE_URL; $flash = $_SESSION['flash'] ?? ''; unset($_SESSION['flash']); $logged = !empty($_SESSION['cms_ok']);
-  $tabs = ['games' => '🎮 Juegos', 'cats' => '🗂️ Categorías', 'cols' => '📚 Colecciones', 'webs' => '🌐 Webs', 'ajustes' => '⚙️ Ajustes', 'trash' => '🗑️ Papelera', 'log' => '🕓 Historial', 'backup' => '💾 Copia'];
+  $tabs = ['games' => '🎮 Juegos', 'cats' => '🗂️ Categorías', 'cols' => '📚 Colecciones', 'dominio' => '🎨 Dominio', 'webs' => '🌐 Webs', 'ajustes' => '⚙️ Ajustes', 'trash' => '🗑️ Papelera', 'log' => '🕓 Historial', 'backup' => '💾 Copia'];
   header('Content-Type: text/html; charset=utf-8'); ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title><?= e($title) ?> · CMS Arcade Perdido</title>
@@ -156,7 +156,7 @@ function page(string $title, string $body, string $tab = ''): void {
 a{color:var(--acc2)}header{background:var(--ink);color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 @media (prefers-color-scheme:dark){header{background:#0c0b11}}
 header b{font-size:17px}header a{color:#fff;opacity:.85;text-decoration:none}header .sp{flex:1}
-nav{display:flex;gap:4px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
 nav a{padding:7px 12px;border-radius:999px;text-decoration:none;color:var(--ink);white-space:nowrap}nav a.on{background:var(--ink);color:var(--bg)}
 main{max-width:1180px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:4px 0 14px}h2{font-size:17px;margin:22px 0 10px}
@@ -430,12 +430,14 @@ if ($p === 'cats' || $p === 'cols') {
   ob_start(); ?>
   <h1><?= $kind === 'category' ? 'Categorías' : 'Colecciones' ?></h1>
   <div class="card" style="padding:4px 10px"><table class="resp"><thead><tr><th></th><th>Nombre</th><th>URL</th><th class="right">Juegos</th><th class="right">Orden</th><th></th></tr></thead><tbody>
+  <?php if ($kind === 'category') { $tree = []; foreach ($items as $id => $c) if (($c['parent'] ?? '') === '' || !isset($items[$c['parent']])) { $tree[$id] = $c; foreach ($items as $id2 => $c2) if (($c2['parent'] ?? '') === $id) $tree[$id2] = $c2 + ['_sub' => 1]; } $items = $tree; } ?>
   <?php foreach ($items as $id => $c): ?>
-    <tr><td class="em"><?= e($c['emoji']) ?></td><td class="t"><b><?= e($c['name_es']) ?></b><small><?= e($c['name_en']) ?></small></td><td class="hide-m mut">/<?= $kind === 'category' ? 'categoria' : 'coleccion' ?>/<?= e($c['slug_es']) ?></td>
+    <tr><td class="em"><?= e($c['emoji']) ?></td><td class="t"<?= !empty($c['_sub']) ? ' style="padding-left:26px"' : '' ?>><b><?= !empty($c['_sub']) ? '↳ ' : '' ?><?= e($c['name_es']) ?></b><small><?= e($c['name_en']) ?></small></td><td class="hide-m mut">/<?= $kind === 'category' ? 'categoria' : 'coleccion' ?>/<?= e($c['slug_es']) ?></td>
       <td class="right"><a href="<?= e(cms_url(['p' => 'games', $kind === 'category' ? 'cat' : 'col' => $id])) ?>"><?= (int)($count[$id] ?? 0) ?></a></td><td class="right mut hide-m"><?= e($c['sort']) ?></td>
       <td class="acts"><a class="btn sm" href="<?= e(cms_url(['p' => 'item', 'kind' => $kind, 'id' => $id])) ?>">✏️ Editar</a></td></tr>
   <?php endforeach ?></tbody></table></div>
-  <?php if ($kind === 'category'): ?><a class="btn pri" href="<?= e(cms_url(['p' => 'item', 'kind' => 'category'])) ?>">＋ Nueva categoría</a><?php else: ?><p class="hint">Las colecciones tienen su propia portada, por eso aquí solo se editan sus textos, emoji y orden.</p><?php endif ?>
+  <?php if ($kind === 'category'): ?><a class="btn pri" href="<?= e(cms_url(['p' => 'item', 'kind' => 'category'])) ?>">＋ Nueva categoría</a>
+  <p class="hint">Las subcategorías (↳) cuelgan de su categoría principal. Para quitar juegos de este dominio basta con borrar sus categorías: un juego sin ninguna categoría deja de salir, y al borrar una principal se van también sus subcategorías.</p><?php else: ?><p class="hint">Las colecciones tienen su propia portada, por eso aquí solo se editan sus textos, emoji y orden.</p><?php endif ?>
   <?php page($kind === 'category' ? 'Categorías' : 'Colecciones', (string)ob_get_clean(), $p);
 }
 
@@ -446,7 +448,8 @@ if ($p === 'item') {
   if (!$isNew && !isset($items[$id])) go(['p' => $tab], 'No existe.');
   $c = $isNew ? ['slug_es' => '', 'slug_en' => '', 'name_es' => '', 'name_en' => '', 'emoji' => '📁', 'genre' => 'Arcade', 'desc_es' => '', 'desc_en' => '', 'sort' => count($items)] : $items[$id];
   if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $row = $c; foreach (['name_es', 'name_en', 'emoji', 'desc_es', 'desc_en', 'genre'] as $k) if (isset($_POST[$k])) $row[$k] = trim((string)$_POST[$k]);
+    $row = $c; foreach (['name_es', 'name_en', 'emoji', 'desc_es', 'desc_en', 'genre', 'parent'] as $k) if (isset($_POST[$k])) $row[$k] = trim((string)$_POST[$k]);
+    if ($kind === 'category') { $pa = (string)($row['parent'] ?? ''); $items0 = rows('category'); if ($pa !== '' && (!isset($items0[$pa]) || $pa === $id || ($items0[$pa]['parent'] ?? '') !== '')) $pa = ''; $row['parent'] = $pa === '' ? null : $pa; }
     $row['sort'] = (int)($_POST['sort'] ?? 0); if ($kind === 'collection') unset($row['genre']);
     if ($isNew) { $row['slug_es'] = cms_slug((string)($_POST['slug_es'] ?? '') ?: $row['name_es']); $row['slug_en'] = cms_slug((string)($_POST['slug_en'] ?? '') ?: ($row['name_en'] ?: $row['name_es'])); $id = $row['slug_es']; foreach (arcade_db()->query('SELECT id, slug_es, slug_en FROM ' . CMS_KINDS[$kind]) as $o) if ($o['id'] === $id || $o['slug_es'] === $row['slug_es'] || $o['slug_en'] === $row['slug_en']) $err = 'Ya hay una categoría con ese nombre o esa URL.'; }
     if ($row['name_es'] === '') $err = 'Falta el nombre en español.';
@@ -465,7 +468,9 @@ if ($p === 'item') {
     <div><label>URL en inglés</label><input name="slug_en" value="<?= e($c['slug_en']) ?>" <?= $isNew ? 'placeholder="se crea sola con el nombre"' : 'readonly' ?>></div>
     <div><label>Emoji</label><input name="emoji" value="<?= e($c['emoji']) ?>" maxlength="16"></div>
     <div><label>Orden</label><input type="number" name="sort" value="<?= e($c['sort']) ?>"></div>
-    <?php if ($kind === 'category'): ?><div><label>Género (para Google)</label><input name="genre" value="<?= e($c['genre'] ?? '') ?>" placeholder="Puzzle, Arcade, Board…"></div><?php endif ?>
+    <?php if ($kind === 'category'): $tops = array_filter(rows('category'), function ($x, $k) use ($id) { return ($x['parent'] ?? '') === '' && $k !== $id; }, ARRAY_FILTER_USE_BOTH); ?>
+    <div><label>Categoría principal</label><select name="parent"><option value="">— ninguna: es una categoría principal —</option><?php foreach ($tops as $k => $x): ?><option value="<?= e($k) ?>"<?= ($c['parent'] ?? '') === $k ? ' selected' : '' ?>><?= e($x['emoji'] . ' ' . $x['name_es']) ?></option><?php endforeach ?></select><p class="hint">Si eliges una, esta pasa a ser una subcategoría suya en el menú.</p></div>
+    <div><label>Género (para Google)</label><input name="genre" value="<?= e($c['genre'] ?? '') ?>" placeholder="Puzzle, Arcade, Board…"></div><?php endif ?>
     <div class="w2"><label>Descripción (español)</label><textarea name="desc_es"><?= e($c['desc_es']) ?></textarea></div>
     <div class="w2"><label>Descripción (inglés)</label><textarea name="desc_en"><?= e($c['desc_en']) ?></textarea></div>
   </div><p><button class="pri"><?= $isNew ? '＋ Crear' : '💾 Guardar' ?></button></p></form>
@@ -568,6 +573,47 @@ if ($p === 'webs' || $p === 'web') {
   </div><p><button class="pri"><?= $isNew ? '＋ Crear' : '💾 Guardar' ?></button></p></form>
   <?php if (!$isNew && $w['host'] !== '*'): ?><form method="post" class="bar"><?= csrf_field() ?><input type="hidden" name="delete" value="1"><button class="bad" data-confirm="¿Borrar esta web? Su subdominio pasará a mostrar la web por defecto.">🗑️ Borrar web</button></form><?php endif ?>
   <?php page($isNew ? 'Nueva web' : $w['name_es'], (string)ob_get_clean(), 'webs');
+}
+
+/* ───────── configuración del dominio (tabla domain_config) ───────── */
+if ($p === 'dominio') {
+  $a = arcade_db(); domain_config_ensure($a);
+  $hosts = array_column($a->query("SELECT DISTINCT host FROM domain_config ORDER BY host = '*' DESC, host")->fetchAll(), 'host');
+  $host = trim((string)($_GET['host'] ?? '*')); if ($host === '') $host = '*';
+  $cur = []; $st = $a->prepare('SELECT key, value FROM domain_config WHERE host = ?'); $st->execute([$host]); foreach ($st as $r) $cur[$r['key']] = (string)$r['value'];
+  $base = []; foreach ($a->query("SELECT key, value FROM domain_config WHERE host = '*'") as $r) $base[$r['key']] = (string)$r['value'];
+  $enum = ['estilo' => ['redondo', 'suave', 'cuadrado'], 'layout' => ['escaparate', 'categorias', 'cuadricula', 'compacto'], 'tarjetas' => ['grandes', 'normales', 'pequenas'], 'menu' => ['arriba', 'lateral'],
+    'idiomas' => ['es,en', 'es', 'en'], 'mostrar_ranking' => ['1', '0'], 'mostrar_novedades' => ['1', '0'], 'enlace_webs' => ['0', '1'], 'tv' => ['0', '1']];
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $nh = trim((string)($_POST['newhost'] ?? '')); if ($nh !== '') go(['p' => 'dominio', 'host' => strtolower(preg_replace('#^https?://|/.*$#', '', $nh))]);
+    $chg = [];
+    foreach (DOMAIN_DEFAULTS as $k => [$def, $lb]) {
+      if (!isset($_POST['v'][$k])) continue; $v = trim((string)$_POST['v'][$k]); $inherit = $host !== '*' && !empty($_POST['h'][$k]);
+      if (isset($enum[$k]) && !in_array($v, $enum[$k], true)) $v = $enum[$k][0];
+      if (strpos($k, 'color_') === 0 && $v !== '' && !preg_match('/^#[0-9a-f]{6}$/i', $v)) continue;
+      if ($inherit) { if (array_key_exists($k, $cur)) { $a->prepare('DELETE FROM domain_config WHERE host = ? AND key = ?')->execute([$host, $k]); $chg[] = $k; } continue; }
+      if (($cur[$k] ?? null) !== $v) { $a->prepare('INSERT OR REPLACE INTO domain_config (host, key, value, label, sort) VALUES (?, ?, ?, ?, ?)')->execute([$host, $k, $v, $lb, array_search($k, array_keys(DOMAIN_DEFAULTS), true) * 10 + 10]); $chg[] = $k; }
+    }
+    if ($chg) cms_log('cms', 'dominio ' . $host, 'cambiado', implode(', ', $chg));
+    go(['p' => 'dominio', 'host' => $host], $chg ? 'Guardado (' . count($chg) . ' cambios).' : 'No había nada que cambiar.');
+  }
+  ob_start(); ?>
+  <h1>🎨 Configuración del dominio</h1>
+  <p class="mut">Lo propio de cada web: nombre, textos, aspecto, tipo de portada, idiomas y anuncios. Se guarda en la tabla <code>domain_config</code> de <code>data/arcade.sqlite</code>.
+    «*» vale para cualquier dominio (lo normal si cada dominio tiene su copia de la base de datos). Si compartes la misma base de datos entre dominios, crea aquí una configuración para cada uno: solo cambia lo que marques.</p>
+  <form method="get" class="bar"><input type="hidden" name="p" value="dominio"><label>Dominio</label><select name="host" onchange="this.form.submit()"><?php foreach (array_unique(array_merge($hosts, [$host])) as $hh): ?><option value="<?= e($hh) ?>"<?= $hh === $host ? ' selected' : '' ?>><?= e($hh === '*' ? '* (todos)' : $hh) ?></option><?php endforeach ?></select></form>
+  <form method="post" class="bar"><?= csrf_field() ?><input name="newhost" placeholder="otrodominio.com o subdominio"><button class="sm">＋ Configuración para otro dominio</button></form>
+  <form method="post" class="card"><?= csrf_field() ?><div class="grid">
+  <?php foreach (DOMAIN_DEFAULTS as $k => [$def, $lb]): $has = $host === '*' || array_key_exists($k, $cur); $v = $has ? ($cur[$k] ?? $def) : ($base[$k] ?? $def); $wide = in_array($k, ['intro_es', 'intro_en', 'descripcion_es', 'descripcion_en', 'head_html', 'pie_es', 'pie_en', 'layout'], true); ?>
+    <div<?= $wide ? ' class="w2"' : '' ?>><label><?= e($k) ?></label>
+      <?php if (isset($enum[$k])): ?><select name="v[<?= e($k) ?>]"><?php foreach ($enum[$k] as $o): ?><option<?= $o === $v ? ' selected' : '' ?>><?= e($o) ?></option><?php endforeach ?></select>
+      <?php elseif (strpos($k, 'color_') === 0): ?><input type="color" name="v[<?= e($k) ?>]" value="<?= e(preg_match('/^#[0-9a-f]{6}$/i', $v) ? $v : '#000000') ?>">
+      <?php elseif (in_array($k, ['intro_es', 'intro_en', 'head_html', 'pie_es', 'pie_en', 'descripcion_es', 'descripcion_en'], true)): ?><textarea name="v[<?= e($k) ?>]"><?= e($v) ?></textarea>
+      <?php else: ?><input name="v[<?= e($k) ?>]" value="<?= e($v) ?>"><?php endif ?>
+      <p class="hint"><?= e($lb) ?><?php if ($host !== '*'): ?> · <label style="display:inline"><input type="checkbox" name="h[<?= e($k) ?>]" value="1"<?= $has ? '' : ' checked' ?>> como en «*»</label><?php endif ?></p></div>
+  <?php endforeach ?>
+  </div><p><button class="pri">💾 Guardar</button> <a class="btn" target="_blank" href="<?= e($GLOBALS['SITE_URL']) ?>">Ver la web ↗</a></p></form>
+  <?php page('Dominio', (string)ob_get_clean(), 'dominio');
 }
 
 /* ───────── ajustes ───────── */

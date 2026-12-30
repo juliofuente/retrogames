@@ -1,0 +1,41 @@
+LA MISMA WEB EN VARIOS DOMINIOS (o carpetas)
+============================================
+
+Qué subir a cada dominio
+· Todo menos herramientas/, autonomos/, .git y .github: index.php, cms.php, sites.php, .htaccess, ads.txt, data/, pwa/,
+  educativos/, bannergames/… Vale en la raíz (otrodominio.com/) o en una subcarpeta (otrodominio.com/juegos/): las rutas
+  se calculan solas y el .htaccess no lleva rutas absolutas.
+· data/ necesita permiso de escritura (estadísticas, CMS y la primera vez crea la tabla domain_config si no está).
+
+Qué juegos salen en cada dominio
+· Borra en data/arcade.sqlite (tabla categories, o desde /cms → Categorías) las categorías que no quieras en ese dominio.
+  Un juego sin ninguna categoría que exista deja de salir (ficha, listados, sitemap y el propio juego).
+  Si borras una categoría principal (p. ej. g-arcade) se van también todas sus subcategorías.
+· Categorías principales y sus subcategorías (columna parent):
+    exitos (Éxitos de móvil: los juegos con la etiqueta «hit»; no quita ni pone juegos por sí sola)
+    g-arcade     → accion, disparos, untoque, plataformas, laberintos, fisica, deportes
+    g-puzles     → puzles (Lógica), numeros, combinar, memoria, orientales (Puzles japoneses)
+    g-mesa       → tablero, cartas, estrategia
+    g-solitarios → soli-klondike, soli-yukon, soli-cartalibre, soli-arana, soli-ladrones, soli-abanicos, soli-castillo,
+                   soli-canfield, soli-golf, soli-otros
+    educativos   → edu-mates, edu-lengua, edu-logica, edu-ingles
+  Para crear una subcategoría nueva: /cms → Categorías → Nueva y elige su «Categoría principal».
+
+Lo propio de cada dominio: tabla domain_config (o /cms → 🎨 Dominio)
+· Una fila por ajuste: host | key | value | label. Con host «*» vale para cualquier dominio: lo normal si cada dominio
+  tiene su copia de la base de datos. Si varios dominios comparten la misma base de datos, añade filas con su host
+  («otrodominio.com» o solo el subdominio «solitarios») y solo pisan lo que pongas.
+· Ajustes: nombre_es/en, emoji, logo, lema_es/en, titulo_es/en (title de la portada), descripcion_es/en (meta description),
+  intro_es/en, fuente (Google Fonts), color_fondo, color_tarjeta, color_texto, color_suave, color_acento, color_sobre_acento,
+  estilo (redondo | suave | cuadrado), layout de la portada (escaparate | categorias | cuadricula | compacto),
+  tarjetas (grandes | normales | pequenas), menu (arriba con desplegables | lateral), destacado (id de juego),
+  filas_portada, mostrar_ranking, mostrar_novedades, idiomas (es,en | es | en), adsense_cliente, adsense_bloque_menu,
+  adsense_bloque_panel, adsense_cada, estadisticas_js, head_html (Search Console, analítica…), pie_es/en,
+  enlace_webs (enlace a las webs de la tabla sites), colecciones, tv.
+· La tabla sites (webs por subdominio de juegosboom.com) sigue funcionando: si un subdominio tiene su fila en sites, se usan
+  sus colores y textos salvo lo que domain_config ponga para ese mismo host.
+
+Menús
+· Nunca hay scroll horizontal: en ordenador las categorías van en una barra que salta de línea, con un desplegable de
+  subcategorías en cada una (o en una columna a la izquierda con menu = lateral); en el móvil, botón «☰ Categorías»
+  con el árbol completo. Las subcategorías se enseñan como botones que también saltan de línea.

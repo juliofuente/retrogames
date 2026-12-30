@@ -20,7 +20,9 @@
      /icono/{id}.svg                                       icono del juego (emoji)
      /sitemap.xml  /robots.txt
      /cms                                                  panel de gestión (cms.php; cambios en data/cms.sqlite)
-   Datos y configuración: data/arcade.sqlite (se edita con el CMS en /cms; herramientas/arcade.php genera los archivos).                       */
+   Datos y configuración: data/arcade.sqlite (se edita con el CMS en /cms; herramientas/arcade.php genera los archivos).
+   Varios dominios con los mismos archivos: ver LEEME_DOMINIOS.txt. Lo propio de cada dominio (nombre, textos, colores, portada,
+   menú, idiomas, AdSense…) está en la tabla domain_config; para quitar juegos de un dominio se borran sus categorías.        */
 
 declare(strict_types=1);
 error_reporting(E_ALL);
@@ -50,7 +52,7 @@ function redirect(string $to, int $code = 301): void { header('Location: ' . $to
 /* normalización de URLs */
 if ($path === '/index.php' || $path === '/index.html') redirect(url('/'));
 if ($path === '/en') redirect(url('/en/'));
-if ($path !== '/' && $path !== '/en/' && $path !== '/pwa/' && substr($path, -1) === '/') redirect(url(rtrim($path, '/')) . (isset($_SERVER['QUERY_STRING']) && $_SERVER['QUERY_STRING'] !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''));
+if ($path !== '/' && $path !== '/en/' && $path !== '/pwa/' && $path !== '/educativos/' && substr($path, -1) === '/') redirect(url(rtrim($path, '/')) . (isset($_SERVER['QUERY_STRING']) && $_SERVER['QUERY_STRING'] !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''));
 
 /* ---------- CMS (/cms): panel para editar el catálogo y los ajustes (todo en data/arcade.sqlite) ---------- */
 if ($path === '/cms') { $CMS_URL = url('/cms'); $SITE_URL = url('/'); require __DIR__ . '/cms.php'; exit; }
@@ -58,28 +60,26 @@ if ($path === '/cms') { $CMS_URL = url('/cms'); $SITE_URL = url('/'); require __
 /* ---------- anuncios de Google (AdSense automático) y estadísticas en todas las páginas HTML que salen de aquí ----------
    Se añaden al final, sobre la respuesta ya hecha: el script de AdSense antes de </head> y el de estadísticas antes de </body>.
    No se repiten si la página ya los trae (los educativos que se sirven tal cual también los llevan en su HTML). */
-define('ADSENSE_CLIENT', 'ca-pub-2798436891455671');
-// Bloques de anuncio fijos dentro de los juegos (además de los automáticos). Crea en AdSense → Anuncios → «Por bloque de anuncios»
-// un bloque «Display» adaptable para cada sitio y pega aquí su número (data-ad-slot). Vacío = ese hueco no sale.
-//   menu:  debajo de los botones en la pantalla de inicio del juego
-//   panel: en la pantalla de nivel superado / fin de partida (no en todas: cada ADSENSE_PANEL_EVERY veces)
-// No salen nunca en los vídeos (grabador), en las capturas, en el intersticial jugable ni en las apps.
-define('ADSENSE_SLOTS', ['menu' => '', 'panel' => '']);
-define('ADSENSE_PANEL_EVERY', 3);
+// Todo sale de la configuración del dominio (tabla domain_config): adsense_cliente, adsense_bloque_menu / adsense_bloque_panel
+// (bloques fijos dentro de los juegos: debajo de los botones del menú y al pasar de nivel, cada adsense_cada veces),
+// estadisticas_js y head_html. No salen nunca en los vídeos (grabador), en las capturas, en el intersticial jugable ni en las apps.
 function ads_html(string $html): string {
+  global $CFG; $c = $CFG ?? []; $client = trim((string)($c['adsense_cliente'] ?? ''));
+  $slots = array_filter(['menu' => trim((string)($c['adsense_bloque_menu'] ?? '')), 'panel' => trim((string)($c['adsense_bloque_panel'] ?? ''))]);
   foreach (headers_list() as $hd) if (stripos($hd, 'content-type:') === 0 && stripos($hd, 'text/html') === false) return $html;
   if (stripos($html, '<html') === false && stripos($html, '<!doctype') === false) return $html;
   if (preg_match('/(^|&)(rec|shot|playable)=1/', (string)($_SERVER['QUERY_STRING'] ?? '')) || stripos((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 'ArcadeRecorder') !== false) return $html;   // grabador de vídeos, capturas y juego dentro del intersticial de bannergames (en webs de otros): sin anuncios encima
-  if (stripos($html, 'adsbygoogle.js') === false) {
-    $ad = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' . ADSENSE_CLIENT . '" crossorigin="anonymous"></script>';
+  if ($client !== '' && stripos($html, 'adsbygoogle.js') === false) {
+    $ad = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' . htmlspecialchars($client, ENT_QUOTES) . '" crossorigin="anonymous"></script>';
     $p = stripos($html, '</head>'); if ($p === false) $p = stripos($html, '<body'); if ($p !== false) $html = substr_replace($html, $ad . "\n", $p, 0);
   }
-  if (array_filter(ADSENSE_SLOTS) && stripos($html, 'ARCADE_ADS') === false) {   // huecos para bloques de anuncio fijos (pwa/common.js los coloca)
-    $cfg = '<script>window.ARCADE_ADS=' . json_encode(['client' => ADSENSE_CLIENT, 'slots' => array_filter(ADSENSE_SLOTS), 'every' => ADSENSE_PANEL_EVERY]) . ';</script>';
+  if ($client !== '' && $slots && stripos($html, 'ARCADE_ADS') === false) {   // huecos para bloques de anuncio fijos (pwa/common.js los coloca)
+    $cfg = '<script>window.ARCADE_ADS=' . json_encode(['client' => $client, 'slots' => $slots, 'every' => max(1, (int)($c['adsense_cada'] ?? 3))]) . ';</script>';
     $p = stripos($html, '</head>'); if ($p !== false) $html = substr_replace($html, $cfg . "\n", $p, 0);
   }
-  if (stripos($html, 'beebomstats.js') === false) {
-    $st = '<script src="https://bitelchux.github.io//beebomstats.js"></script>';
+  $js = trim((string)($c['estadisticas_js'] ?? ''));
+  if ($js !== '' && stripos($html, $js) === false) {
+    $st = '<script src="' . htmlspecialchars($js, ENT_QUOTES) . '"></script>';
     $p = strripos($html, '</body>'); $html = $p !== false ? substr_replace($html, $st . "\n", $p, 0) : $html . "\n" . $st;
   }
   return $html;
@@ -103,13 +103,24 @@ $AGES = []; foreach ($db->query('SELECT * FROM age_groups ORDER BY sort') as $r)
 $GAMES = []; foreach ($db->query('SELECT * FROM games WHERE deleted_at IS NULL ORDER BY sort') as $r) { $r['based'] = []; $r['ages'] = []; $GAMES[$r['id']] = $r; }
 foreach ($db->query('SELECT * FROM game_age_groups') as $r) if (isset($GAMES[$r['game_id']])) $GAMES[$r['game_id']]['ages'][] = $r['age_group_id'];
 foreach ($db->query('SELECT * FROM based_on ORDER BY game_id, sort') as $r) if (isset($GAMES[$r['game_id']])) $GAMES[$r['game_id']]['based'][] = $r;
-/* categorías de cada juego: la principal (category_id), las extra (games.cats) y «Éxitos de móvil» para los que llevan la etiqueta «hit» */
-foreach ($GAMES as &$g) {
+/* categorías y subcategorías (categories.parent). Una subcategoría cuya principal no existe (borrada) tampoco existe. */
+$hasParent = isset(reset($CATS)['parent']) || array_key_exists('parent', (array)reset($CATS));
+foreach ($CATS as $id => &$c) { $c['parent'] = $hasParent ? (string)($c['parent'] ?? '') : ''; } unset($c);
+$CATS = array_filter($CATS, function ($c) use ($CATS) { $seen = 0; while ($c['parent'] !== '' && $seen++ < 5) { if (!isset($CATS[$c['parent']])) return false; $c = $CATS[$c['parent']]; } return true; });
+/* categorías de cada juego: la principal (category_id), las extra (games.cats) y «Éxitos de móvil» para los que llevan la etiqueta «hit».
+   Un juego sin ninguna categoría que exista no sale en esta web (así se quitan juegos de un dominio: borrando sus categorías). */
+foreach ($GAMES as $gid => &$g) {
   $cs = array_merge([(string)$g['category_id']], array_map('trim', explode(',', (string)($g['cats'] ?? ''))));
-  if (in_array('hit', array_map('trim', explode(',', (string)($g['tags'] ?? ''))), true)) $cs[] = 'exitos';
-  $g['cats'] = array_values(array_unique(array_filter($cs, function ($c) use ($CATS) { return $c !== '' && isset($CATS[$c]); })));
+  $cs = array_values(array_unique(array_filter($cs, function ($c) use ($CATS) { return $c !== '' && isset($CATS[$c]); })));
+  if (!array_diff($cs, ['exitos'])) { unset($GAMES[$gid]); continue; }
+  if (in_array('hit', array_map('trim', explode(',', (string)($g['tags'] ?? ''))), true) && isset($CATS['exitos'])) $cs[] = 'exitos';
+  $g['main'] = isset($CATS[$g['category_id']]) ? $g['category_id'] : $cs[0];   // categoría con la que se enseña (la suya o la primera que quede)
+  foreach ($cs as $c0) if ($CATS[$c0]['parent'] !== '') $cs[] = $CATS[$c0]['parent'];   // y cuenta también en la principal de cada una
+  $g['cats'] = array_values(array_unique($cs));
 }
 unset($g);
+function cat_kids(string $id): array { global $CATS; return array_values(array_filter($CATS, function ($c) use ($id) { return $c['parent'] === $id; })); }
+function cat_tops(): array { global $CATS; return array_values(array_filter($CATS, function ($c) { return $c['parent'] === ''; })); }
 function in_cat(array $g, string $c): bool { return in_array($c, $g['cats'], true); }
 /* sin repetidos: los educativos que abren un juego del arcade (Apagón, Nim…) cuentan como ese juego; si están los dos, se queda el del arcade */
 function uniq_games(array $games): array {
@@ -123,7 +134,10 @@ $LASTMOD = $META['actualizado'] ?? date('Y-m-d');
 /* ---------- la web del subdominio (tabla «sites», ver sites.php) ----------
    Cada subdominio enseña solo sus colecciones; en la de la tele, solo los juegos con mando. Lo demás da 404. */
 require_once __DIR__ . '/sites.php';
-$WEB = site_for_host($db, $host);
+$WEB = web_for_host($db, $host); $CFG = $WEB['cfg'];
+function cfg(string $k, string $d = ''): string { global $CFG; return (string)($CFG[$k] ?? $d); }
+function cfgf(string $k): string { global $L; $v = cfg($k . '_' . $L); return $v !== '' ? $v : cfg($k . '_es'); }
+define('LANGS', array_values(array_intersect(['es', 'en'], array_map('trim', explode(',', cfg('idiomas', 'es,en')))) ?: ['es', 'en']));
 $WEBS = $db->query('SELECT * FROM sites ORDER BY sort, id')->fetchAll();
 /* dirección de otra web: el subdominio sobre el dominio base de esta (con el mismo puerto y protocolo) */
 function site_url(array $w): string {
@@ -134,24 +148,25 @@ function site_url(array $w): string {
   $to = $w['host'] === '*' ? $base : (strpos($w['host'], '.') !== false ? $w['host'] : $w['host'] . '.' . $base);
   return ($https ? 'https' : 'http') . '://' . $to . $port . '/';
 }
-/* subcategorías de la web: sus categorías y, en la de educativos, las asignaturas. En las webs con varias colecciones no salen
-   las categorías propias de una colección (las familias de solitarios: se ven en su colección). [emoji, nombre, ruta, juegos] */
-function subcats(): array {
-  global $CATS, $COLS, $GAMES, $SUBJS;
+/* árbol de categorías de la web: las principales con juegos y, dentro, sus subcategorías con juegos.
+   Cada nodo: [e emoji, n nombre, p ruta, g juegos (sin repetidos), c fila de la categoría, kids subcategorías] */
+function cat_node(array $c): array {
+  global $GAMES;
+  return ['e' => $c['emoji'], 'n' => f($c, 'name'), 'p' => cat_path($c), 'c' => $c, 'kids' => [],
+    'g' => uniq_games(array_values(array_filter($GAMES, function ($g) use ($c) { return in_cat($g, $c['id']); })))];
+}
+function cat_tree(): array {
   static $o = null; if ($o !== null) return $o;
-  $multi = count($COLS) > 1 && !FLAT; $o = [];
-  foreach ($CATS as $c) {
-    if ($multi && !empty($c['col'])) continue;
-    if (!$multi && $c['id'] === 'educativos' && $SUBJS) continue;
-    $gs = uniq_games(array_filter($GAMES, function ($g) use ($c) { return in_cat($g, $c['id']); }));
-    if ($gs && (count($gs) < count(uniq_games($GAMES)) || count($CATS) === 1)) $o[] = ['e' => $c['emoji'], 'n' => f($c, 'name'), 'p' => cat_path($c), 'g' => $gs];   // la que tiene todos los juegos de la web (Éxitos en Mobile Hits) no aporta
-  }
-  if (!$multi) foreach ($SUBJS as $c) {
-    $gs = array_values(array_filter($GAMES, function ($g) use ($c) { return $g['subject_id'] === $c['id']; }));
-    if ($gs) $o[] = ['e' => $c['emoji'], 'n' => f($c, 'name'), 'p' => subj_path($c), 'g' => $gs];
+  $o = [];
+  foreach (cat_tops() as $c) {
+    $n = cat_node($c); if (!$n['g']) continue;
+    foreach (cat_kids($c['id']) as $k) { $kn = cat_node($k); if ($kn['g']) $n['kids'][] = $kn; }
+    $o[] = $n;
   }
   return $o;
 }
+function subcats(): array { return cat_tree(); }
+function cat_find(string $id): ?array { foreach (cat_tree() as $t) { if ($t['c']['id'] === $id) return $t; foreach ($t['kids'] as $k) if ($k['c']['id'] === $id) return $k + ['top' => $t]; } return null; }
 function sites_path(?string $lang = null): string { global $L; return ($lang ?? $L) === 'en' ? '/en/sites' : '/webs'; }
 function sites_label(): string { return T('Ver todos los subsites', 'See all our sites'); }
 define('TVSITE', $WEB['tv']);
@@ -433,10 +448,11 @@ function cover(array $g, bool $sm = true, string $alt = ''): string {
 }
 function card(array $g, string $extra = '', ?string $href = null, int $pos = 0): string {
   global $CTRLS, $SUBJS, $CATS;
-  if (is_edu($g)) $chips = '<span class="cat">' . h($SUBJS[$g['subject_id']]['emoji'] . ' ' . f($SUBJS[$g['subject_id']], 'name')) . '</span><span>' . h(ages_label($g)) . '</span>';
-  else $chips = (isset($CATS[$g['category_id']]) ? '<span class="cat">' . h(f($CATS[$g['category_id']], 'name')) . '</span>' : '') . '<span>' . h(f($CTRLS[$g['control_id']], 'name')) . '</span>';
+  $mc = $CATS[$g['main'] ?? ''] ?? null;
+  if (is_edu($g) && isset($SUBJS[$g['subject_id']])) $chips = '<span class="cat">' . h($SUBJS[$g['subject_id']]['emoji'] . ' ' . f($SUBJS[$g['subject_id']], 'name')) . '</span><span>' . h(ages_label($g)) . '</span>';
+  else $chips = ($mc ? '<span class="cat">' . h(f($mc, 'name')) . '</span>' : '') . (isset($CTRLS[$g['control_id']]) ? '<span>' . h(f($CTRLS[$g['control_id']], 'name')) . '</span>' : '');
   $img = shot_url($g) !== null;
-  return '<li><a class="card" href="' . h($href ?? url(game_path($g))) . '">' . ($pos ? '<span class="pos">' . $pos . '</span>' : '')
+  return '<li data-cats="' . h(implode(' ', $g['cats'])) . '"><a class="card" href="' . h($href ?? url(game_path($g))) . '">' . ($pos ? '<span class="pos">' . $pos . '</span>' : '')
     . '<span class="cv">' . cover($g, true, f($g, 'title')) . ($img ? '<span class="em" aria-hidden="true">' . h($g['emoji']) . '</span>' : '')
     . '</span>'
     . '<span class="tx"><b>' . h(f($g, 'title')) . '</b><span class="tg">' . h(f($g, 'tag') ?: cut(f($g, 'desc'), 70)) . '</span>'
@@ -449,6 +465,47 @@ function crumbs_html(array $items): string {
   return '<nav class="crumbs" aria-label="' . h(T('Migas de pan', 'Breadcrumb')) . '">' . implode(' <span aria-hidden="true">›</span> ', $o) . '</nav>';
 }
 
+/* enlaces de idioma: solo si la web tiene los dos (ajuste «idiomas») */
+function two_langs(): bool { return count(LANGS) > 1; }
+function brand_html(): string {
+  global $WEB, $SITE; $lg = trim(cfg('logo'));
+  $mark = $lg !== '' ? '<img src="' . h(preg_match('#^(https?:)?//#', $lg) ? $lg : url('/' . ltrim($lg, '/'))) . '" alt="" width="38" height="38">' : '<span aria-hidden="true">' . h($WEB['emoji'] ?: '🕹️') . '</span>';
+  return '<a class="brand" href="' . h(home_url()) . '">' . $mark . '<b>' . h($SITE) . '</b></a>';
+}
+/* menú de categorías: principales con su desplegable de subcategorías (envuelve en varias líneas: nunca scroll horizontal) */
+function nav_html(string $p): string {
+  $o = '';
+  foreach (cat_tree() as $t) {
+    $cur = $p === $t['p'] || array_filter($t['kids'], function ($k) use ($p) { return $k['p'] === $p; });
+    if (!$t['kids']) { $o .= '<li><a class="nt" href="' . h(url($t['p'])) . '"' . ($cur ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . h($t['e']) . '</span> ' . h($t['n']) . '</a></li>'; continue; }
+    $o .= '<li class="dd"><a class="nt" href="' . h(url($t['p'])) . '" aria-haspopup="true"' . ($cur ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . h($t['e']) . '</span> ' . h($t['n']) . ' <i aria-hidden="true">▾</i></a>'
+      . '<div class="ddp"><a class="ddall" href="' . h(url($t['p'])) . '"><b>' . h($t['e'] . ' ' . $t['n']) . '</b><small>' . h(T('Ver los ' . count($t['g']) . ' juegos', 'See all ' . count($t['g']) . ' games')) . ' →</small></a><ul>';
+    foreach ($t['kids'] as $k) $o .= '<li><a href="' . h(url($k['p'])) . '"' . ($p === $k['p'] ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . h($k['e']) . '</span>' . h($k['n']) . '<small>' . count($k['g']) . '</small></a></li>';
+    $o .= '</ul></div></li>';
+  }
+  return $o;
+}
+/* árbol completo (cajón del móvil y menú lateral): cada principal se abre para ver sus subcategorías */
+function tree_html(string $p, bool $open = false): string {
+  $o = '<ul class="tree">';
+  foreach (cat_tree() as $t) {
+    $cur = $p === $t['p'] || array_filter($t['kids'], function ($k) use ($p) { return $k['p'] === $p; });
+    if (!$t['kids']) { $o .= '<li><a class="tt" href="' . h(url($t['p'])) . '"' . ($p === $t['p'] ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . h($t['e']) . '</span>' . h($t['n']) . '<small>' . count($t['g']) . '</small></a></li>'; continue; }
+    $o .= '<li><details' . ($open || $cur ? ' open' : '') . '><summary><span aria-hidden="true">' . h($t['e']) . '</span>' . h($t['n']) . '<small>' . count($t['g']) . '</small></summary><ul>'
+      . '<li><a href="' . h(url($t['p'])) . '"' . ($p === $t['p'] ? ' aria-current="page"' : '') . '>' . h(T('Todo: ', 'All: ') . $t['n']) . '</a></li>';
+    foreach ($t['kids'] as $k) $o .= '<li><a href="' . h(url($k['p'])) . '"' . ($p === $k['p'] ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . h($k['e']) . '</span>' . h($k['n']) . '<small>' . count($k['g']) . '</small></a></li>';
+    $o .= '</ul></details></li>';
+  }
+  return $o . '</ul>';
+}
+/* chips que envuelven (subcategorías, filtros): nunca scroll horizontal */
+function chips_html(array $nodes, string $cur = '', ?array $all = null): string {
+  $o = '<nav class="chips" aria-label="' . h(T('Subcategorías', 'Subcategories')) . '">';
+  if ($all) $o .= '<a href="' . h(url($all['p'])) . '"' . ($cur === $all['p'] ? ' aria-current="page"' : '') . '>' . h(T('Todos', 'All')) . '<b>' . count($all['g']) . '</b></a>';
+  foreach ($nodes as $n) $o .= '<a href="' . h(url($n['p'])) . '"' . ($cur === $n['p'] ? ' aria-current="page"' : '') . '>' . h($n['e'] . ' ' . $n['n']) . '<b>' . count($n['g']) . '</b></a>';
+  return $o . '</nav>';
+}
+
 function render(array $o): void {
   global $L, $SITE, $CATS, $COLS, $CTRLS, $GAMES, $VERSION, $SUBJS, $AGES, $WEB;
   $font = site_font($WEB); $multi = count($COLS) > 1 && !FLAT;
@@ -457,9 +514,13 @@ function render(array $o): void {
   header('Content-Type: text/html; charset=utf-8');
   header('X-Content-Type-Options: nosniff');
   $title = $o['title']; $desc = cut($o['desc'], 160); $p = $o['path'];
-  $alt = $o['alt'] ?? null; // [es_path, en_path]
+  $alt = two_langs() ? ($o['alt'] ?? null) : null; // [es_path, en_path]
   $ld = ['@context' => 'https://schema.org', '@graph' => array_merge([org_ld(), website_ld()], $o['ld'] ?? [])];
   $other = $alt ? ($L === 'en' ? $alt[0] : $alt[1]) : ($L === 'en' ? '/' : '/en/');
+  $side = cfg('menu') === 'lateral';
+  $rad = ['redondo' => 18, 'suave' => 10, 'cuadrado' => 3][cfg('estilo', 'redondo')] ?? 18;
+  $cardW = ['grandes' => 280, 'normales' => 200, 'pequenas' => 150][cfg('tarjetas', 'normales')] ?? 200;
+  $tree = cat_tree();
   ?><!doctype html>
 <html lang="<?= $L ?>">
 <head>
@@ -490,7 +551,7 @@ function render(array $o): void {
 <meta property="og:image:width" content="512"><meta property="og:image:height" content="512">
 <?php endif; ?>
 <meta property="og:locale" content="<?= $L === 'en' ? 'en_GB' : 'es_ES' ?>">
-<meta property="og:locale:alternate" content="<?= $L === 'en' ? 'es_ES' : 'en_GB' ?>">
+<?php if ($alt): ?><meta property="og:locale:alternate" content="<?= $L === 'en' ? 'es_ES' : 'en_GB' ?>"><?php endif; ?>
 <meta name="twitter:card" content="<?= empty($o['image']) ? 'summary' : 'summary_large_image' ?>">
 <meta name="twitter:title" content="<?= h($o['ogtitle'] ?? $title) ?>">
 <meta name="twitter:description" content="<?= h($desc) ?>">
@@ -501,146 +562,213 @@ function render(array $o): void {
 <script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=<?= h(str_replace(' ', '+', $font)) ?>:wght@500;600;700;800;900&display=swap">
+<?= cfg('head_html') ?>
+
 <style>
-:root{--r:18px}
+:root{--r:<?= $rad ?>px;--r2:<?= max(3, (int)round($rad * 1.4)) ?>px;--pill:<?= $rad >= 10 ? '999px' : $rad . 'px' ?>;--cw:<?= $cardW ?>px}
 <?= site_css($WEB) ?>
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "<?= h($font) ?>",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "<?= h($font) ?>",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:hidden}
 a{color:inherit}img{max-width:100%;display:block}
-.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
-header.top{position:sticky;top:0;z-index:20;background:var(--hd);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
-header.top .wrap{display:flex;align-items:center;gap:14px;min-height:64px}
-.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:900;font-size:20px;white-space:nowrap;letter-spacing:-.01em}
-.brand span{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--ac);font-size:22px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
-nav.main{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}nav.main::-webkit-scrollbar{display:none}
-nav.main a{text-decoration:none;padding:8px 12px;border-radius:999px;font-size:15px;font-weight:800;color:var(--mu);white-space:nowrap}
-nav.main a:hover{background:var(--sf2);color:var(--tx)}nav.main a[aria-current]{background:var(--tx);color:var(--bg)}
-form.search{display:flex;align-items:center;margin:0;background:var(--sf2);border-radius:999px;padding:0 6px 0 14px;border:2px solid transparent}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+/* cabecera */
+header.top{position:sticky;top:0;z-index:40;background:var(--hd);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:12px;min-height:62px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:900;font-size:20px;letter-spacing:-.01em;min-width:0}
+.brand b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand>span,.brand>img{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:calc(var(--r) * .7);background:var(--ac);font-size:22px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.12);object-fit:cover}
+form.search{flex:1;display:flex;align-items:center;margin:0 0 0 auto;max-width:420px;min-width:0;background:var(--sf2);border-radius:var(--pill);padding:0 6px 0 14px;border:2px solid transparent}
 form.search:focus-within{border-color:var(--ac);background:var(--sf)}
-form.search input{width:170px;background:none;border:0;outline:0;color:var(--tx);padding:9px 0;font:inherit;font-size:15px}
-form.search button{background:none;border:0;cursor:pointer;font-size:16px;padding:6px}
-.lang{text-decoration:none;font-size:14px;font-weight:800;padding:8px 12px;border-radius:999px;background:var(--sf2);white-space:nowrap}
-main{padding:22px 0 48px}
+form.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--tx);padding:9px 0;font:inherit;font-size:15px}
+form.search button{background:none;border:0;cursor:pointer;font-size:16px;padding:6px;color:inherit}
+.lang,.burger{flex:none;text-decoration:none;font:inherit;font-size:14px;font-weight:800;padding:8px 12px;border-radius:var(--pill);background:var(--sf2);color:var(--tx);border:0;cursor:pointer;white-space:nowrap}
+.burger{display:none;font-size:15px}
+nav.cats{border-top:1px solid var(--line)}
+nav.cats>ul{list-style:none;margin:0 auto;padding:6px 16px;max-width:1240px;display:flex;flex-wrap:wrap;gap:2px 4px}
+nav.cats .nt{display:inline-flex;align-items:center;gap:5px;text-decoration:none;padding:7px 12px;border-radius:var(--pill);font-size:15px;font-weight:800;color:var(--mu);white-space:nowrap}
+nav.cats .nt i{font-style:normal;font-size:11px;opacity:.7}
+nav.cats .nt:hover,nav.cats .dd:hover>.nt,nav.cats .dd:focus-within>.nt{background:var(--sf2);color:var(--tx)}
+nav.cats .nt[aria-current]{background:var(--tx);color:var(--bg)}
+.dd{position:relative}
+.ddp{position:absolute;left:0;top:100%;z-index:50;min-width:280px;max-width:min(560px,92vw);background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh2);padding:10px;visibility:hidden;opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s}
+.dd:hover>.ddp,.dd:focus-within>.ddp,.dd.open>.ddp{visibility:visible;opacity:1;transform:none;transition:opacity .14s,transform .14s}
+.dd:nth-last-child(-n+2)>.ddp{left:auto;right:0}
+.ddp .ddall{display:flex;justify-content:space-between;align-items:baseline;gap:10px;text-decoration:none;padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.ddp .ddall small{color:var(--mu);font-weight:800}
+.ddp ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px}
+.ddp ul a,.tree a,.tree summary{display:flex;align-items:center;gap:8px;text-decoration:none;padding:7px 10px;border-radius:calc(var(--r) * .6);font-weight:700;font-size:15px}
+.ddp ul a:hover,.tree a:hover,.tree summary:hover{background:var(--sf2)}
+.ddp ul a[aria-current],.tree a[aria-current]{background:var(--chip);color:var(--chiptx)}
+.ddp small,.tree small{margin-left:auto;color:var(--mu);font-weight:800;font-size:12.5px}
+/* árbol (cajón y menú lateral) */
+.tree{list-style:none;margin:0;padding:0}.tree ul{list-style:none;margin:0 0 6px;padding:0 0 0 14px;border-left:2px solid var(--line);margin-left:18px}
+.tree summary{cursor:pointer;list-style:none;font-weight:900}.tree summary::-webkit-details-marker{display:none}
+.tree summary:after{content:"▸";margin-left:6px;color:var(--mu);transition:transform .15s}.tree details[open]>summary:after{transform:rotate(90deg)}
+.tree .tt{font-weight:900}
+.drawer{position:fixed;inset:0;z-index:60;display:none}
+.drawer.on{display:block}
+.drawer .shade{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.drawer .pane{position:absolute;top:0;bottom:0;left:0;width:min(340px,88vw);background:var(--sf);overflow-y:auto;padding:14px 12px calc(20px + env(safe-area-inset-bottom));box-shadow:var(--sh2)}
+.drawer .ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 4px 10px}
+.drawer .brand b{display:inline}.drawer .x{border:0;background:var(--sf2);color:var(--tx);border-radius:var(--pill);width:38px;height:38px;font-size:18px;cursor:pointer}
+.drawer .links{display:grid;gap:2px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.drawer .links a{text-decoration:none;font-weight:800;padding:8px 10px;border-radius:calc(var(--r) * .6)}.drawer .links a:hover{background:var(--sf2)}
+/* columnas: menú lateral */
+.cols2{display:block}
+<?php if ($side): ?>@media (min-width:1000px){.cols2{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}aside.side{position:sticky;top:76px;max-height:calc(100vh - 90px);overflow-y:auto;padding:18px 0 30px}nav.cats{display:none}}
+@media (max-width:999px){aside.side{display:none}}<?php else: ?>aside.side{display:none}<?php endif; ?>
+
+main{padding:22px 0 48px;min-width:0}
 h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:.15em 0 .3em;font-weight:900;letter-spacing:-.02em}
-h2{font-size:clamp(21px,3vw,27px);margin:1.7em 0 .7em;font-weight:900;letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px}
+h2{font-size:clamp(21px,3vw,27px);margin:1.6em 0 .6em;font-weight:900;letter-spacing:-.01em;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
 h2 a{text-decoration:none}h2 small,.cnt{color:var(--mu);font-size:.6em;font-weight:800}
-.lead{color:var(--mu);font-size:18px;max-width:780px;margin:0 0 12px}
+h2 .see{margin-left:auto;font-size:14px;font-weight:800;color:var(--mu);text-decoration:none}h2 .see:hover{color:var(--tx)}
+.lead{color:var(--mu);font-size:18px;max-width:800px;margin:0 0 12px}
 .crumbs{font-size:14px;color:var(--mu);margin-bottom:10px;font-weight:700}.crumbs a{color:var(--mu);text-decoration:none}.crumbs a:hover{color:var(--tx)}
-.more{font-weight:800;text-decoration:none;color:var(--tx);background:var(--sf);border:1px solid var(--line);border-radius:999px;padding:8px 16px;display:inline-block;margin-top:14px}.more:hover{border-color:var(--ac2)}
+.more{font-weight:800;text-decoration:none;color:var(--tx);background:var(--sf);border:1px solid var(--line);border-radius:var(--pill);padding:8px 16px;display:inline-block;margin-top:14px}.more:hover{border-color:var(--ac2)}
+/* chips: envuelven en varias líneas */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.chips a,.chips button{text-decoration:none;font:inherit;font-weight:800;font-size:14.5px;background:var(--sf);color:var(--tx);border:1px solid var(--line);border-radius:var(--pill);padding:7px 14px;cursor:pointer}
+.chips a:not([aria-current]):hover,.chips button:not([aria-pressed=true]):hover{border-color:var(--ac2);background:var(--sf2)}.chips b{color:var(--mu);font-weight:800;margin-left:6px;font-size:12.5px}
+.chips [aria-current],.chips [aria-pressed=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}.chips [aria-current] b,.chips [aria-pressed=true] b{color:inherit;opacity:.7}
 /* tarjetas */
-.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px 16px}
+.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--cw),100%),1fr));gap:18px 16px}
+.grid li[hidden]{display:none}
 .card{position:relative;display:flex;flex-direction:column;text-decoration:none;height:100%;border-radius:var(--r);outline:none}
 .cv{position:relative;display:block;aspect-ratio:16/10;border-radius:var(--r);overflow:hidden;background:var(--sf2);box-shadow:var(--sh);transition:transform .18s,box-shadow .18s}
 .cv img{width:100%;height:100%;object-fit:cover;transition:transform .35s}
 .cv .ph{position:absolute;inset:0;display:grid;place-items:center;font-size:64px}
-.cv .em{position:absolute;left:8px;bottom:8px;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:21px;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.cv .em{position:absolute;left:8px;bottom:8px;width:36px;height:36px;border-radius:calc(var(--r) * .6);display:grid;place-items:center;font-size:21px;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .card:hover .cv,.card:focus-visible .cv{transform:translateY(-3px);box-shadow:var(--sh2)}.card:hover .cv img{transform:scale(1.05)}
 .card:focus-visible .cv{outline:3px solid var(--ac2);outline-offset:2px}
 .tx{display:flex;flex-direction:column;min-width:0;padding:10px 4px 0}.tx b{font-size:16.5px;line-height:1.25;font-weight:900}
 .tg{color:var(--mu);font-size:13.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ch{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:6px;font-size:12px;font-weight:800}.ch span{background:var(--sf2);color:var(--mu);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.ch{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:6px;font-size:12px;font-weight:800}.ch span{background:var(--sf2);color:var(--mu);border-radius:var(--pill);padding:2px 9px;white-space:nowrap}
 .ch .cat{background:var(--chip);color:var(--chiptx)}
 .pos{position:absolute;z-index:2;top:-8px;left:-8px;min-width:32px;height:32px;border-radius:999px;background:var(--ac);color:var(--ink);font-weight:900;display:grid;place-items:center;font-size:15px;box-shadow:0 3px 10px rgba(0,0,0,.2);border:3px solid var(--bg)}
+/* lista compacta */
+.az{columns:3 230px;padding:0;list-style:none;margin:0}.az li{break-inside:avoid;padding:4px 0}.az a{text-decoration:none;font-weight:800}.az a:hover{text-decoration:underline;text-decoration-color:var(--ac2)}
 /* portada */
-.feat{position:relative;display:grid;grid-template-columns:1.35fr 1fr;align-items:stretch;background:var(--feat);color:var(--feattx);border-radius:28px;overflow:hidden;box-shadow:var(--sh2);margin:6px 0 8px;text-decoration:none}
+.feat{position:relative;display:grid;grid-template-columns:1.35fr 1fr;align-items:stretch;background:var(--feat);color:var(--feattx);border-radius:var(--r2);overflow:hidden;box-shadow:var(--sh2);margin:18px 0 8px;text-decoration:none}
 .feat .img{position:relative;min-height:260px}.feat .img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .feat .img:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 60%,var(--feat))}
 .feat .info{padding:30px 30px 30px 10px;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.badge{align-self:flex-start;background:var(--ac);color:var(--ink);font-weight:900;font-size:13px;border-radius:999px;padding:3px 12px;text-transform:uppercase;letter-spacing:.04em}
+.badge{align-self:flex-start;background:var(--ac);color:var(--ink);font-weight:900;font-size:13px;border-radius:var(--pill);padding:3px 12px;text-transform:uppercase;letter-spacing:.04em}
 .feat h2{margin:.1em 0 0;font-size:clamp(26px,3.6vw,38px);color:var(--feattx)}.feat p{margin:0;color:var(--featmu);font-size:17px}
-.hello{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.hello h1{font-size:clamp(26px,4.2vw,38px);margin-bottom:0}.hello h1 em{font-style:normal;background:linear-gradient(transparent 62%,var(--ac) 62%)}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 0 2px;margin:14px 0 0}.chips::-webkit-scrollbar{display:none}
-.chips a{flex:none;text-decoration:none;font-weight:800;font-size:15px;background:var(--sf);border:1px solid var(--line);border-radius:999px;padding:8px 15px;white-space:nowrap}
-.chips a:hover{border-color:var(--ac2);background:var(--sf2)}.chips a.col-chip{background:var(--chip);border-color:var(--ac)}.chips a b{color:var(--mu);font-weight:800;margin-left:4px;font-size:13px}
-.tiles{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
-.tile{display:flex;gap:12px;align-items:center;text-decoration:none;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh);transition:transform .15s}
-.tile:hover{transform:translateY(-2px);border-color:var(--ac2)}.tile .e{font-size:30px}.tile b{font-weight:900}.tile small{display:block;color:var(--mu);font-weight:700}
+.hello h1{font-size:clamp(28px,4.4vw,42px);margin-bottom:.15em}
+.tiles{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.tile{display:flex;gap:12px;align-items:center;text-decoration:none;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh);transition:transform .15s;height:100%}
+.tile:hover{transform:translateY(-2px);border-color:var(--ac2)}.tile .e{font-size:30px;flex:none}.tile b{font-weight:900}.tile small{display:block;color:var(--mu);font-weight:700}
+.bigcats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:16px}
+.bc{display:flex;flex-direction:column;border-radius:var(--r2);background:var(--sf);border:1px solid var(--line);box-shadow:var(--sh);overflow:hidden}
+.bc>a{text-decoration:none}.bc .mos{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:3px;aspect-ratio:16/8;background:var(--sf2)}
+.bc .mos img{width:100%;height:100%;object-fit:cover}.bc .mos img:first-child{grid-row:span 2}
+.bc .mos .ph{display:grid;place-items:center;font-size:64px;grid-column:span 2;grid-row:span 2}
+.bc .bd{padding:14px 18px 18px}.bc h3{margin:0;font-size:21px;font-weight:900}.bc p{color:var(--mu);margin:4px 0 10px;font-size:15px}
+.bc .kids{display:flex;flex-wrap:wrap;gap:6px}.bc .kids a{text-decoration:none;font-size:13.5px;font-weight:800;background:var(--sf2);border-radius:var(--pill);padding:4px 10px}.bc .kids a:hover{background:var(--chip)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
-.col{display:flex;flex-direction:column;text-decoration:none;border-radius:24px;background:var(--sf);border:1px solid var(--line);box-shadow:var(--sh);overflow:hidden;transition:transform .15s,box-shadow .15s}
+.col{display:flex;flex-direction:column;text-decoration:none;border-radius:var(--r2);background:var(--sf);border:1px solid var(--line);box-shadow:var(--sh);overflow:hidden;transition:transform .15s,box-shadow .15s}
 .col:hover{transform:translateY(-3px);box-shadow:var(--sh2)}
 .col .mos{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:3px;aspect-ratio:16/8;background:var(--sf2)}
 .col .mos img{width:100%;height:100%;object-fit:cover}.col .mos img:first-child{grid-row:span 2}
 .col .mos .ph{display:grid;place-items:center;font-size:64px;grid-column:span 2;grid-row:span 2}
 .col .bd{padding:14px 18px 18px}.col h3{margin:0;font-size:21px;font-weight:900}.col p{color:var(--mu);margin:4px 0 10px;font-size:15px}
-.col b{display:inline-block;background:var(--ac);color:var(--ink);border-radius:999px;padding:4px 12px;font-size:14px}
+.col b{display:inline-block;background:var(--ac);color:var(--ink);border-radius:var(--pill);padding:4px 12px;font-size:14px}
 /* ficha */
 .hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:28px;align-items:center}
-.shot{position:relative;display:block;aspect-ratio:16/10;border-radius:24px;overflow:hidden;box-shadow:var(--sh2);background:var(--sf2)}
+.shot{position:relative;display:block;aspect-ratio:16/10;border-radius:var(--r2);overflow:hidden;box-shadow:var(--sh2);background:var(--sf2)}
 .shot img{width:100%;height:100%;object-fit:cover;transition:transform .4s}.shot:hover img{transform:scale(1.03)}
 .shot .ph{position:absolute;inset:0;display:grid;place-items:center;font-size:120px}
 .shot .go{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(transparent 55%,rgba(0,0,0,.35))}
 .shot .go span{width:86px;height:86px;border-radius:50%;background:var(--ac);color:var(--ink);display:grid;place-items:center;font-size:34px;padding-left:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .15s}
 .shot:hover .go span{transform:scale(1.08)}
-.big{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:38px;box-shadow:var(--sh);flex:none}
+.big{width:64px;height:64px;border-radius:var(--r);display:grid;place-items:center;font-size:38px;box-shadow:var(--sh);flex:none}
 .ttl{display:flex;align-items:center;gap:14px}.ttl h1{margin:0}
 .tagl{font-weight:900;font-size:18px;margin:12px 0 4px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:900;border-radius:999px;padding:12px 20px;border:1px solid var(--line);background:var(--sf);box-shadow:var(--sh)}
-.btn.pri{background:var(--ac);color:var(--ink);border-color:transparent;font-size:18px;padding:14px 30px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.12),0 6px 18px rgba(255,183,3,.35)}
+.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:900;border-radius:var(--pill);padding:12px 20px;border:1px solid var(--line);background:var(--sf);box-shadow:var(--sh)}
+.btn.pri{background:var(--ac);color:var(--ink);border-color:transparent;font-size:18px;padding:14px 30px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.18)}
 .btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
-.facts-mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.facts-mini span{background:var(--sf);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13.5px;font-weight:800;color:var(--mu)}
-.box{background:var(--sf);border:1px solid var(--line);border-radius:22px;padding:20px 22px;box-shadow:var(--sh)}
+.facts-mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.facts-mini span,.facts-mini a{text-decoration:none;background:var(--sf);border:1px solid var(--line);border-radius:var(--pill);padding:4px 11px;font-size:13.5px;font-weight:800;color:var(--mu)}
+.box{background:var(--sf);border:1px solid var(--line);border-radius:var(--r2);padding:20px 22px;box-shadow:var(--sh)}
 .how{font-size:17px}
 dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:9px 18px;margin:0}
-dl.facts dt{color:var(--mu);font-weight:700}dl.facts dd{margin:0;font-weight:700}dl.facts a{text-decoration-color:var(--ac2);text-decoration-thickness:2px;text-underline-offset:3px}
+dl.facts dt{color:var(--mu);font-weight:700}dl.facts dd{margin:0;font-weight:700;min-width:0}dl.facts a{text-decoration-color:var(--ac2);text-decoration-thickness:2px;text-underline-offset:3px}
 .two{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:start}
-details.faq{background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:10px}details.faq summary{cursor:pointer;font-weight:900}details.faq p{color:var(--mu);margin:.5em 0 0}
+details.faq{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:14px 18px;margin-bottom:10px}details.faq summary{cursor:pointer;font-weight:900}details.faq p{color:var(--mu);margin:.5em 0 0}
 .pager{display:flex;justify-content:space-between;gap:10px;margin-top:28px;flex-wrap:wrap}
-.az{columns:3 230px;padding:0;list-style:none}.az li{break-inside:avoid;padding:4px 0}.az a{text-decoration:none;font-weight:800}.az a:hover{text-decoration:underline;text-decoration-color:var(--ac2)}
+/* pie */
 footer{background:var(--sf);border-top:1px solid var(--line);color:var(--mu);font-size:14px;padding:30px 0 40px}
-footer .links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:12px}footer a{color:var(--mu);text-decoration:none}footer a:hover{color:var(--tx)}
 footer .fb{display:flex;align-items:center;gap:9px;font-weight:900;color:var(--tx);font-size:18px;margin-bottom:14px}
+footer .ftree{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;margin-bottom:18px}
+footer .ftree b a{color:var(--tx);font-weight:900}footer .ftree ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
+footer .links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:12px}footer a{color:var(--mu);text-decoration:none}footer a:hover{color:var(--tx)}
 .tabbar{display:none}
-@media (max-width:860px){nav.main{display:none}form.search{flex:1}form.search input{width:100%}}
+@media (max-width:999px){nav.cats{display:none}.burger{display:inline-block}}
 @media (max-width:720px){
- header.top .wrap{gap:10px;min-height:58px}.brand b{display:none}.lang{padding:8px 10px}
+ .bar{gap:8px;min-height:56px}.brand b{display:none}.lang,.burger{padding:8px 10px}form.search{max-width:none}
  .feat{grid-template-columns:1fr}.feat .img{min-height:0;aspect-ratio:16/10}.feat .img:after{background:linear-gradient(transparent 55%,var(--feat))}.feat .info{padding:4px 20px 22px}
  .hero{grid-template-columns:1fr;gap:18px}.two{grid-template-columns:1fr}main{padding-top:14px}
- .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}.tx b{font-size:15px}.tg{font-size:12.5px}.cv .em{width:30px;height:30px;font-size:18px;border-radius:9px}
+ .grid{grid-template-columns:repeat(<?= $cardW >= 280 ? 1 : 2 ?>,minmax(0,1fr));gap:16px 12px}.tx b{font-size:15px}.tg{font-size:12.5px}.cv .em{width:30px;height:30px;font-size:18px}
+ .lead{font-size:16.5px}.chips{gap:6px}.chips a,.chips button{font-size:13.5px;padding:6px 11px}
  body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
  .tabbar{display:flex;position:fixed;z-index:30;left:0;right:0;bottom:0;background:var(--hd);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
- .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;text-decoration:none;font-size:11.5px;font-weight:800;color:var(--mu);padding:4px 0;border-radius:12px}
- .tabbar a span{font-size:21px;line-height:1.1}.tabbar a[aria-current]{color:var(--tx);background:var(--chip)}
+ .tabbar a,.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;text-decoration:none;font:inherit;font-size:11.5px;font-weight:800;color:var(--mu);padding:4px 0;border-radius:12px;background:none;border:0;cursor:pointer}
+ .tabbar span{font-size:21px;line-height:1.1}.tabbar [aria-current]{color:var(--tx);background:var(--chip)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="<?= h(home_url()) ?>"><span aria-hidden="true"><?= h($WEB['emoji'] ?: '🕹️') ?></span><b><?= h($SITE) ?></b></a>
-  <nav class="main" aria-label="<?= h(T('Principal', 'Main')) ?>">
-    <?php if ($multi): foreach ($COLS as $c): ?><a href="<?= h(url(col_path($c))) ?>"<?= $p === col_path($c) ? ' aria-current="page"' : '' ?>><?= h(f($c, 'name')) ?></a><?php endforeach; else: foreach (array_slice(subcats(), 0, 6) as $c): ?><a href="<?= h(url($c['p'])) ?>"<?= $p === $c['p'] ? ' aria-current="page"' : '' ?>><?= h($c['e'] . ' ' . $c['n']) ?></a><?php endforeach; endif; ?>
-    <a href="<?= h(url(list_path('games'))) ?>"<?= $p === list_path('games') ? ' aria-current="page"' : '' ?>><?= h(T('Todos', 'All games')) ?></a>
-    <?php if (TVSITE): ?><a href="<?= h(url(list_path('tv'))) ?>"<?= $p === list_path('tv') ? ' aria-current="page"' : '' ?>>📺 TV</a><?php endif; ?>
-    <a href="<?= h(url(sites_path())) ?>"<?= $p === sites_path() ? ' aria-current="page"' : '' ?>>🌐 <?= h(T('Subsites', 'Sites')) ?></a>
-  </nav>
-  <form class="search" action="<?= h(url(list_path('search'))) ?>" method="get" role="search">
-    <input type="search" name="q" value="<?= h($o['q'] ?? '') ?>" placeholder="<?= h(T('Buscar juego…', 'Search games…')) ?>" aria-label="<?= h(T('Buscar', 'Search')) ?>">
-    <button type="submit" aria-label="<?= h(T('Buscar', 'Search')) ?>">🔎</button>
-  </form>
-  <a class="lang" href="<?= h(url($other)) ?>" hreflang="<?= $L === 'en' ? 'es' : 'en' ?>" lang="<?= $L === 'en' ? 'es' : 'en' ?>" title="<?= $L === 'en' ? 'Español' : 'English' ?>"><?= $L === 'en' ? 'ES' : 'EN' ?></a>
-</div></header>
-<main class="wrap">
+<header class="top">
+  <div class="wrap bar">
+    <button class="burger" type="button" aria-controls="drawer" aria-expanded="false" data-drawer>☰ <?= h(T('Categorías', 'Categories')) ?></button>
+    <?= brand_html() ?>
+    <form class="search" action="<?= h(url(list_path('search'))) ?>" method="get" role="search">
+      <input type="search" name="q" value="<?= h($o['q'] ?? '') ?>" placeholder="<?= h(T('Buscar juego…', 'Search games…')) ?>" aria-label="<?= h(T('Buscar', 'Search')) ?>">
+      <button type="submit" aria-label="<?= h(T('Buscar', 'Search')) ?>">🔎</button>
+    </form>
+    <?php if (two_langs()): ?><a class="lang" href="<?= h(url($other)) ?>" hreflang="<?= $L === 'en' ? 'es' : 'en' ?>" lang="<?= $L === 'en' ? 'es' : 'en' ?>" title="<?= $L === 'en' ? 'Español' : 'English' ?>"><?= $L === 'en' ? 'ES' : 'EN' ?></a><?php endif; ?>
+  </div>
+  <nav class="cats" aria-label="<?= h(T('Categorías', 'Categories')) ?>"><ul>
+    <li><a class="nt" href="<?= h(home_url()) ?>"<?= $p === home_path() ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🏠</span> <?= h(T('Inicio', 'Home')) ?></a></li>
+    <?= nav_html($p) ?>
+    <li><a class="nt" href="<?= h(url(list_path('games'))) ?>"<?= $p === list_path('games') ? ' aria-current="page"' : '' ?>><?= h(T('Todos A–Z', 'All A–Z')) ?></a></li>
+    <?php if (TVSITE): ?><li><a class="nt" href="<?= h(url(list_path('tv'))) ?>"<?= $p === list_path('tv') ? ' aria-current="page"' : '' ?>>📺 TV</a></li><?php endif; ?>
+  </ul></nav>
+</header>
+<div class="drawer" id="drawer" aria-hidden="true">
+  <div class="shade" data-drawer></div>
+  <div class="pane" role="dialog" aria-label="<?= h(T('Categorías', 'Categories')) ?>">
+    <div class="ph"><?= brand_html() ?><button class="x" type="button" data-drawer aria-label="<?= h(T('Cerrar', 'Close')) ?>">✕</button></div>
+    <?= tree_html($p) ?>
+    <div class="links">
+      <a href="<?= h(home_url()) ?>">🏠 <?= h(T('Inicio', 'Home')) ?></a>
+      <a href="<?= h(url(list_path('games'))) ?>">🔤 <?= h(T('Todos los juegos (A–Z)', 'All games (A–Z)')) ?></a>
+      <?php if (TVSITE): ?><a href="<?= h(url(list_path('tv'))) ?>">📺 TV</a><?php endif; ?>
+      <?php if (cfg('enlace_webs') === '1'): ?><a href="<?= h(url(sites_path())) ?>">🌐 <?= h(sites_label()) ?></a><?php endif; ?>
+      <?php if (two_langs()): ?><a href="<?= h(url($other)) ?>"><?= $L === 'en' ? '🇪🇸 Español' : '🇬🇧 English' ?></a><?php endif; ?>
+    </div>
+  </div>
+</div>
+<div class="wrap cols2">
+<aside class="side" aria-label="<?= h(T('Categorías', 'Categories')) ?>"><?= $side ? tree_html($p, true) : '' ?></aside>
+<main>
 <?= $o['body'] ?>
 </main>
+</div>
 <nav class="tabbar" aria-label="<?= h(T('Accesos rápidos', 'Quick links')) ?>">
   <a href="<?= h(home_url()) ?>"<?= $p === home_path() ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🏠</span><?= h(T('Inicio', 'Home')) ?></a>
-  <a href="<?= h(url(list_path('games'))) ?>"<?= $p === list_path('games') ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🎮</span><?= h(T('Juegos', 'Games')) ?></a>
-  <?php if (isset($COLS['soli']) && $multi): ?><a href="<?= h(url(col_path($COLS['soli']))) ?>"<?= $p === col_path($COLS['soli']) ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🃏</span><?= h(T('Solitarios', 'Solitaire')) ?></a><?php endif; ?>
-  <?php if (isset($COLS['edu']) && $multi): ?><a href="<?= h(url(col_path($COLS['edu']))) ?>"<?= $p === col_path($COLS['edu']) ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🎓</span><?= h(T('Educativos', 'Learning')) ?></a><?php endif; ?>
-  <?php if (TVSITE): ?><a href="<?= h(url(list_path('tv'))) ?>"<?= $p === list_path('tv') ? ' aria-current="page"' : '' ?>><span aria-hidden="true">📺</span>TV</a><?php endif; ?>
-  <?php if (!$multi): foreach (array_slice(subcats(), 0, 2) as $c): ?><a href="<?= h(url($c['p'])) ?>"<?= $p === $c['p'] ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= h($c['e']) ?></span><?= h(cut($c['n'], 12)) ?></a><?php endforeach; endif; ?>
+  <button type="button" data-drawer aria-controls="drawer"><span aria-hidden="true">☰</span><?= h(T('Categorías', 'Categories')) ?></button>
+  <?php foreach (array_slice($tree, 0, 2) as $t): ?><a href="<?= h(url($t['p'])) ?>"<?= $p === $t['p'] ? ' aria-current="page"' : '' ?>><span aria-hidden="true"><?= h($t['e']) ?></span><?= h(cut($t['n'], 12)) ?></a><?php endforeach; ?>
+  <a href="<?= h(url(list_path('games'))) ?>"<?= $p === list_path('games') ? ' aria-current="page"' : '' ?>><span aria-hidden="true">🔤</span><?= h(T('Todos', 'All')) ?></a>
 </nav>
 <footer><div class="wrap">
   <div class="fb"><span aria-hidden="true"><?= h($WEB['emoji'] ?: '🕹️') ?></span><?= h($SITE) ?></div>
-  <p><a class="more" href="<?= h(url(sites_path())) ?>" style="margin-top:0">🌐 <?= h(sites_label()) ?> →</a></p>
-  <div class="links"<?= $multi ? '' : ' hidden' ?>>
-    <?php foreach ($COLS as $c): ?><a href="<?= h(url(col_path($c))) ?>"><b><?= h($c['emoji'] . ' ' . f($c, 'name')) ?></b></a><?php endforeach; ?>
+  <div class="ftree">
+    <?php foreach ($tree as $t): ?><div><b><a href="<?= h(url($t['p'])) ?>"><?= h($t['e'] . ' ' . $t['n']) ?></a></b><?php if ($t['kids']): ?><ul><?php foreach ($t['kids'] as $k): ?><li><a href="<?= h(url($k['p'])) ?>"><?= h($k['n']) ?></a></li><?php endforeach; ?></ul><?php endif; ?></div><?php endforeach; ?>
   </div>
-  <div class="links">
-    <?php foreach (subcats() as $c): ?><a href="<?= h(url($c['p'])) ?>"><?= h($c['e'] . ' ' . $c['n']) ?></a><?php endforeach; ?>
-  </div>
+  <?php if ($multi): ?><div class="links"><?php foreach ($COLS as $c): ?><a href="<?= h(url(col_path($c))) ?>"><?= h($c['emoji'] . ' ' . f($c, 'name')) ?></a><?php endforeach; ?></div><?php endif; ?>
   <div class="links">
     <?php foreach ($SUBJS as $c): ?><a href="<?= h(url(subj_path($c))) ?>"><?= h($c['emoji'] . ' ' . T('Educativos de ', 'Educational ') . f($c, 'name')) ?></a><?php endforeach; ?>
     <?php foreach ($AGES as $c): ?><a href="<?= h(url(age_path($c))) ?>"><?= h(f($c, 'name')) ?></a><?php endforeach; ?>
@@ -648,8 +776,23 @@ footer .fb{display:flex;align-items:center;gap:9px;font-weight:900;color:var(--t
   <div class="links">
     <?php foreach ($CTRLS as $c): ?><a href="<?= h(url(ctrl_path($c))) ?>"><?= h(T('Control: ', 'Control: ') . f($c, 'name')) ?></a><?php endforeach; ?>
   </div>
-  <p><?= h($SITE) ?> · <?= count($GAMES) ?> <?= h(T('juegos gratis', 'free games')) ?> · v<?= h($VERSION) ?> · <a href="<?= h(url('/sitemap.xml')) ?>">Sitemap</a></p>
+  <?php if (cfg('enlace_webs') === '1'): ?><p><a href="<?= h(url(sites_path())) ?>">🌐 <?= h(sites_label()) ?> →</a></p><?php endif; ?>
+  <?php if (cfgf('pie') !== ''): ?><p><?= cfgf('pie') ?></p><?php endif; ?>
+  <p><?= h($SITE) ?> · <?= count($GAMES) ?> <?= h(T('juegos gratis', 'free games')) ?><?= $VERSION !== '' ? ' · v' . h($VERSION) : '' ?> · <a href="<?= h(url('/sitemap.xml')) ?>">Sitemap</a></p>
 </div></footer>
+<script>
+(function(){var d=document.getElementById('drawer'),bs=document.querySelectorAll('[data-drawer]');
+function t(on){d.classList.toggle('on',on);d.setAttribute('aria-hidden',on?'false':'true');document.documentElement.style.overflow=on?'hidden':'';bs.forEach(function(b){if(b.hasAttribute('aria-expanded'))b.setAttribute('aria-expanded',on?'true':'false')});}
+bs.forEach(function(b){b.addEventListener('click',function(){t(!d.classList.contains('on'))})});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&d.classList.contains('on'))t(false)});
+/* desplegables del menú: en pantallas táctiles el primer toque abre, el segundo entra */
+document.querySelectorAll('nav.cats .dd>.nt').forEach(function(a){a.addEventListener('click',function(e){if(matchMedia('(hover:none)').matches&&!a.parentNode.classList.contains('open')){e.preventDefault();document.querySelectorAll('nav.cats .dd.open').forEach(function(x){x.classList.remove('open')});a.parentNode.classList.add('open');a.focus()}})});
+/* filtro de la portada en cuadrícula */
+document.querySelectorAll('[data-filter]').forEach(function(nav){var bt=nav.querySelectorAll('button'),grid=document.getElementById(nav.getAttribute('data-filter'));
+bt.forEach(function(b){b.addEventListener('click',function(){var c=b.getAttribute('data-cat');bt.forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
+grid.querySelectorAll('li[data-cats]').forEach(function(li){li.hidden=!!c&&(' '+li.getAttribute('data-cats')+' ').indexOf(' '+c+' ')<0})})})});
+})();
+</script>
 </body>
 </html>
 <?php
@@ -657,67 +800,84 @@ footer .fb{display:flex;align-items:center;gap:9px;font-weight:900;color:var(--t
 
 /* ---------- páginas ---------- */
 function page_home(): void {
-  global $COLS, $CATS, $GAMES, $L, $SITE, $WEB, $SUBJS;
+  global $COLS, $GAMES, $L, $SITE, $WEB, $SUBJS;
   if (TVSITE) serve_index('tv');   // la web de la tele: su portada es la de la PWA para el mando
-  $multi = count($COLS) > 1 && !FLAT; $one = $multi ? null : reset($COLS);
   $p = $L === 'en' ? '/en/' : '/';
-  $byCol = []; foreach ($GAMES as $g) $byCol[$g['collection_id']][] = $g;
-  $new = array_values(array_filter($GAMES, function ($g) { return $g['added_version'] !== null && !is_edu($g); }));
-  $na = arcade_count(); $ne = count($GAMES) - $na;
+  $tree = cat_tree(); $layout = cfg('layout', 'escaparate'); $rows = max(4, (int)cfg('filas_portada', '10'));
+  $all = uniq_games(array_values($GAMES)); $n = count($all);
+  $new = array_values(array_filter($all, function ($g) { return $g['added_version'] !== null && !is_edu($g); }));
+  $pick = trim(cfg('destacado'));
+  $withShot = array_values(array_filter($all, function ($g) { return shot_url($g, false) !== null; }));
+  $ft = ($pick !== '' && isset($GAMES[$pick])) ? $GAMES[$pick] : (top_games(array_values(array_filter($withShot, function ($g) { return !is_edu($g); })), 'all', 1)[0] ?? ($new[0] ?? null) ?? ($withShot[0] ?? null));
+  $intro = cfgf('intro');
+  if ($intro === '') {
+    $names = array_map(function ($t) { return mb_strtolower($t['n'], 'UTF-8'); }, $tree);
+    $list = count($names) > 1 ? implode(', ', array_slice($names, 0, -1)) . T(' y ', ' and ') . end($names) : ($names[0] ?? '');
+    $intro = T($n . ' juegos gratis para el navegador' . ($list ? ': ' . $list : '') . '. Sin descargas ni registros, en el móvil, el ordenador o la tele.',
+      $n . ' free browser games' . ($list ? ': ' . $list : '') . '. No downloads, no sign-up, on your phone, computer or TV.');
+  }
   ob_start(); ?>
-  <?php $ft = top_games(array_values(array_filter($GAMES, function ($g) { return !is_edu($g) && shot_url($g, false); })), 'all', 1)[0] ?? ($new[0] ?? null) ?? array_values(array_filter($GAMES, function ($g) { return shot_url($g, false); }))[0] ?? null; ?>
-  <div class="hello"><h1><?php if ($WEB['host'] === '*'): ?><?= T('Juega un rato. <em>Gratis.</em>', 'Play a little. <em>For free.</em>') ?><?php else: ?><?= h($WEB['emoji'] . ' ' . $SITE) ?><?php endif; ?></h1><?php if ($WEB['host'] !== '*' && f($WEB, 'tag')): ?><p class="lead" style="margin:0 0 6px"><?= h(f($WEB, 'tag')) ?></p><?php endif; ?></div>
-  <nav class="chips" aria-label="<?= h(T('Categorías', 'Categories')) ?>">
-    <?php foreach (['soli', 'mesa', 'edu'] as $k): if (!$multi || empty($COLS[$k]) || empty($byCol[$k])) continue; ?><a class="col-chip" href="<?= h(url(col_path($COLS[$k]))) ?>"><?= h($COLS[$k]['emoji'] . ' ' . f($COLS[$k], 'name')) ?><b><?= count($byCol[$k]) ?></b></a><?php endforeach; ?>
-    <?php foreach (subcats() as $c): ?><a href="<?= h(url($c['p'])) ?>"><?= h($c['e'] . ' ' . $c['n']) ?><b><?= count($c['g']) ?></b></a><?php endforeach; ?>
-  </nav>
-  <?php if ($ft): ?>
-  <h2 class="sr" style="position:absolute;left:-9999px"><?= h(T('Destacado', 'Featured')) ?></h2>
-  <a class="feat" href="<?= h(url(game_path($ft))) ?>" style="margin-top:18px">
-    <span class="img"><?= cover($ft, false, f($ft, 'title')) ?></span>
-    <span class="info"><span class="badge"><?= h(top_games([$ft], 'all', 1) ? T('🔥 El más jugado', '🔥 Most played') : T('⭐ Destacado', '⭐ Featured')) ?></span>
-      <h2><?= h($ft['emoji'] . ' ' . f($ft, 'title')) ?></h2><p><?= h(f($ft, 'tag') ?: cut(f($ft, 'desc'), 90)) ?></p>
-      <span class="btns"><span class="btn pri">▶ <?= h(T('Jugar ahora', 'Play now')) ?></span></span></span>
-  </a>
-  <?php endif; ?>
-  <?php if (f($WEB, 'desc') !== '' || !$multi): ?><p class="lead" style="margin-top:18px"><?= h(f($WEB, 'desc') ?: f($one, 'desc')) ?></p><?php else: ?>
-  <p class="lead" style="margin-top:18px"><?= h(T($na . ' juegos HTML5 hechos con emojis: mecánicas de recreativa olvidadas y los grandes éxitos de móvil. Sin descargas ni registros, con hasta 120 niveles, tres modos de dificultad y funcionan sin conexión. Se juegan con el dedo o con el mando de la tele. Y además ' . $ne . ' juegos educativos de mates, lengua, lógica e inglés para niños de 3 a 16 años.', $na . ' HTML5 games made with emojis: forgotten arcade mechanics and the big mobile hits. No downloads, no sign-up, up to 120 levels, three difficulty modes and they work offline. Play with your finger or with the TV remote. Plus ' . $ne . ' educational games for maths, language, logic and English for kids aged 3 to 16.')) ?></p><?php endif; ?>
-  <?php if ($new): ?><h2><?= h(T('✨ Novedades', '✨ New games')) ?> <span class="cnt"><?= count($new) ?></span></h2><?= grid(array_slice($new, 0, 10)) ?><?php endif; ?>
-  <?php if ($multi && !empty($byCol['soli'])): $sc = $COLS['soli']; ?>
-  <h2><a href="<?= h(url(col_path($sc))) ?>"><?= h($sc['emoji'] . ' ' . f($sc, 'name')) ?></a> <span class="cnt"><?= count($byCol['soli']) ?></span></h2>
-  <p class="lead" style="margin-top:-6px"><?= h(T('Cien variantes del solitario con cartas grandes, pistas, deshacer y un tutorial en cada juego que te enseña sus reglas paso a paso.', 'A hundred solitaire variants with big cards, hints, undo and a tutorial in every game that teaches you its rules step by step.')) ?></p>
-  <?= grid(array_slice($byCol['soli'], 0, 10)) ?>
-  <p><a class="more" href="<?= h(url(col_path($sc))) ?>"><?= h(T('Ver los ' . count($byCol['soli']) . ' solitarios', 'See all ' . count($byCol['soli']) . ' solitaire games')) ?> →</a></p>
-  <?php endif; ?>
-  <?= rank_html(array_values($GAMES), 10) ?>
-  <?php if ($multi): ?><h2><?= h(T('Colecciones', 'Collections')) ?></h2>
-  <div class="cols">
-    <?php foreach ($COLS as $c): ?>
-    <a class="col" href="<?= h(url(col_path($c))) ?>"><?= mosaic($byCol[$c['id']] ?? [], $c['emoji']) ?><span class="bd"><h3><?= h($c['emoji'] . ' ' . f($c, 'name')) ?></h3><p><?= h(f($c, 'desc')) ?></p><b><?= count($byCol[$c['id']] ?? []) ?> <?= h(T('juegos', 'games')) ?> ▶</b></span></a>
+  <div class="hello"><h1><?= h(cfgf('lema') ?: $SITE) ?></h1><p class="lead"><?= h($intro) ?></p></div>
+  <?php if ($layout === 'cuadricula'): ?>
+    <nav class="chips" data-filter="todos" aria-label="<?= h(T('Filtrar por categoría', 'Filter by category')) ?>">
+      <button type="button" data-cat="" aria-pressed="true"><?= h(T('Todos', 'All')) ?><b><?= $n ?></b></button>
+      <?php foreach ($tree as $t): ?><button type="button" data-cat="<?= h($t['c']['id']) ?>" aria-pressed="false"><?= h($t['e'] . ' ' . $t['n']) ?><b><?= count($t['g']) ?></b></button><?php endforeach; ?>
+    </nav>
+    <?= cfg('mostrar_ranking', '1') === '1' ? rank_html($all, 6) : '' ?>
+    <h2><?= h(T('Todos los juegos', 'All games')) ?> <span class="cnt"><?= $n ?></span></h2>
+    <ul class="grid" id="todos"><?= implode('', array_map('card', $all)) ?></ul>
+  <?php elseif ($layout === 'compacto'): ?>
+    <?= chips_html($tree) ?>
+    <?php foreach ($tree as $t): ?>
+      <h2><a href="<?= h(url($t['p'])) ?>"><?= h($t['e'] . ' ' . $t['n']) ?></a> <span class="cnt"><?= count($t['g']) ?></span><a class="see" href="<?= h(url($t['p'])) ?>"><?= h(T('Ver todo', 'See all')) ?> →</a></h2>
+      <?php if ($t['kids']): ?><?= chips_html($t['kids']) ?><?php endif; ?>
+      <ul class="az"><?php foreach ($t['g'] as $g): ?><li><a href="<?= h(url(game_path($g))) ?>"><?= h($g['emoji'] . ' ' . f($g, 'title')) ?></a></li><?php endforeach; ?></ul>
     <?php endforeach; ?>
-  </div><?php endif; ?>
-  <h2><?= h(T('Categorías', 'Categories')) ?></h2>
-  <ul class="tiles">
-    <?php foreach (subcats() as $c): ?><li><a class="tile" href="<?= h(url($c['p'])) ?>"><span class="e" aria-hidden="true"><?= h($c['e']) ?></span><span><b><?= h($c['n']) ?></b><small><?= count($c['g']) ?> <?= h(T('juegos', 'games')) ?></small></span></a></li><?php endforeach; ?>
-  </ul>
-  <?php if ($SUBJS && $multi): ?><h2><?= h(T('🎓 Juegos educativos por asignatura y edad', '🎓 Educational games by subject and age')) ?></h2>
-  <?= edu_tiles() ?><?php elseif ($SUBJS): ?><h2><?= h(T('Por edad', 'By age')) ?></h2><?= edu_tiles('subj') ?><?php endif; ?>
-  <?php foreach (subcats() as $c): $n = count($c['g']); ?>
-    <h2><a href="<?= h(url($c['p'])) ?>"><?= h($c['e'] . ' ' . $c['n']) ?></a> <span class="cnt"><?= $n ?></span></h2>
-    <?= grid(array_slice($c['g'], 0, 10)) ?>
-    <?php if ($n > 10): ?><p><a class="more" href="<?= h(url($c['p'])) ?>"><?= h(T('Ver los ' . $n . ' juegos de ' . mb_strtolower($c['n']), 'See all ' . $n . ' ' . mb_strtolower($c['n']) . ' games')) ?> →</a></p><?php endif; ?>
-  <?php endforeach; ?>
+  <?php else: ?>
+    <?php if ($layout !== 'categorias'): ?><?= chips_html($tree) ?><?php endif; ?>
+    <?php if ($ft && $layout !== 'categorias'): ?>
+    <a class="feat" href="<?= h(url(game_path($ft))) ?>">
+      <span class="img"><?= cover($ft, false, f($ft, 'title')) ?></span>
+      <span class="info"><span class="badge"><?= h($pick === '' && top_games([$ft], 'all', 1) ? T('🔥 El más jugado', '🔥 Most played') : T('⭐ Destacado', '⭐ Featured')) ?></span>
+        <h2><?= h($ft['emoji'] . ' ' . f($ft, 'title')) ?></h2><p><?= h(f($ft, 'tag') ?: cut(f($ft, 'desc'), 90)) ?></p>
+        <span class="btns"><span class="btn pri">▶ <?= h(T('Jugar ahora', 'Play now')) ?></span></span></span>
+    </a>
+    <?php endif; ?>
+    <?php if ($layout === 'categorias' || count($tree) > 1): ?>
+    <h2><?= h(T('Categorías', 'Categories')) ?></h2>
+    <div class="bigcats">
+      <?php foreach ($tree as $t): ?>
+      <div class="bc"><a href="<?= h(url($t['p'])) ?>"><?= mosaic($t['g'], $t['e']) ?></a><div class="bd">
+        <h3><a href="<?= h(url($t['p'])) ?>" style="text-decoration:none"><?= h($t['e'] . ' ' . $t['n']) ?></a> <span class="cnt"><?= count($t['g']) ?></span></h3>
+        <?php if (f($t['c'], 'desc') !== ''): ?><p><?= h(cut(f($t['c'], 'desc'), 120)) ?></p><?php endif; ?>
+        <?php if ($t['kids']): ?><div class="kids"><?php foreach ($t['kids'] as $k): ?><a href="<?= h(url($k['p'])) ?>"><?= h($k['e'] . ' ' . $k['n']) ?></a><?php endforeach; ?></div><?php endif; ?>
+      </div></div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <?php if ($new && cfg('mostrar_novedades', '1') === '1'): ?><h2><?= h(T('✨ Novedades', '✨ New games')) ?> <span class="cnt"><?= count($new) ?></span></h2><?= grid(array_slice($new, 0, $rows)) ?><?php endif; ?>
+    <?= cfg('mostrar_ranking', '1') === '1' ? rank_html($all, $rows) : '' ?>
+    <?php if ($layout !== 'categorias') foreach ($tree as $t): ?>
+      <h2><a href="<?= h(url($t['p'])) ?>"><?= h($t['e'] . ' ' . $t['n']) ?></a> <span class="cnt"><?= count($t['g']) ?></span><a class="see" href="<?= h(url($t['p'])) ?>"><?= h(T('Ver todo', 'See all')) ?> →</a></h2>
+      <?php if ($t['kids']): ?><?= chips_html($t['kids']) ?><?php endif; ?>
+      <?= grid(array_slice($t['g'], 0, $rows)) ?>
+    <?php endforeach; ?>
+  <?php endif; ?>
   <?php $body = ob_get_clean();
-  $title = !$multi ? $SITE . ' · ' . count($GAMES) . T(' juegos gratis', ' free games') : T($SITE . ' · ' . $na . ' juegos arcade y ' . $ne . ' educativos gratis', $SITE . ' · ' . $na . ' arcade and ' . $ne . ' educational games, free');
-  $desc = f($WEB, 'desc') !== '' ? f($WEB, 'desc') : (!$multi ? f($one, 'desc') : null) ?? T('Juega gratis a ' . $na . ' juegos HTML5 con emojis (puzles, arcade, un toque, física y estrategia) y a ' . $ne . ' juegos educativos de mates, lengua, lógica e inglés para niños. Para móvil, PC y Android TV.', 'Play ' . $na . ' free HTML5 emoji games (puzzles, arcade, one-tap, physics, strategy) and ' . $ne . ' educational maths, language, logic and English games for kids. For phone, PC and Android TV.');
+  $title = cfgf('titulo') ?: $SITE . ' · ' . $n . T(' juegos gratis online', ' free online games');
+  $desc = cfgf('descripcion') ?: $intro;
   render(['path' => $p, 'title' => $title, 'desc' => $desc, 'alt' => ['/', '/en/'], 'body' => $body, 'back' => true,
-    'ld' => [app_ld(), page_ld('CollectionPage', $p, $title, $desc, ['about' => ['@id' => abs_url('/#app')], 'mainEntity' => ['@id' => abs_url($p) . '#list']]), itemlist_ld($p, T('Todos los juegos', 'All games'), array_values($GAMES))]]);
+    'ld' => [app_ld(), page_ld('CollectionPage', $p, $title, $desc, ['about' => ['@id' => abs_url('/#app')], 'mainEntity' => ['@id' => abs_url($p) . '#list']]), itemlist_ld($p, T('Todos los juegos', 'All games'), $all)]]);
 }
 
 function mosaic(array $games, string $emoji): string {
-  $im = []; foreach ($games as $g) { if (count($im) === 3) break; if ($s = shot_url($g, count($im) > 0)) $im[] = '<img src="' . h($s) . '" alt="" loading="lazy" decoding="async">'; }
+  static $used = [];   // sin repetir capturas entre las tarjetas de una misma página
+  $im = []; $pick = function ($skip) use ($games, &$im, &$used) { foreach ($games as $g) { if (count($im) === 3) break; if ($skip && isset($used[$g['id']])) continue; if (in_array($g['id'], array_keys($im), true)) continue; if ($s = shot_url($g, count($im) > 0)) { $im[$g['id']] = '<img src="' . h($s) . '" alt="" loading="lazy" decoding="async">'; } } };
+  $pick(true); if (count($im) < 3) $pick(false);
+  foreach ($im as $id => $x) $used[$id] = 1;
   return '<span class="mos" aria-hidden="true">' . (count($im) === 3 ? implode('', $im) : '<span class="ph">' . h($emoji) . '</span>') . '</span>';
 }
+
 function edu_tiles(?string $skip = null): string {
   global $SUBJS, $AGES;
   $edu = edu_games(); $o = '<ul class="tiles">';
@@ -734,7 +894,7 @@ function page_list(string $p, array $alt, string $h1, string $lead, array $games
   <?= crumbs_html($crumbs) ?>
   <h1><?= h($h1) ?></h1>
   <p class="lead"><?= h($lead) ?></p>
-  <?php $rk = rank_html($games, 6); echo $rk; ?>
+  <?php $rk = empty($extraBody['norank']) && cfg('mostrar_ranking', '1') === '1' ? rank_html($games, 6) : ''; echo $rk; ?>
   <?= $extraBody['before'] ?? '' ?>
   <?php if ($rk && empty($extraBody['before'])): ?><h2><?= h(T('Todos los juegos', 'All games')) ?> <small style="color:var(--mu);font-size:.6em"><?= count($games) ?></small></h2><?php endif; ?>
   <?= grid($games) ?>
@@ -761,13 +921,32 @@ function page_collection(array $c): void {
 function home_path(): string { return T('/', '/en/'); }
 
 function page_category(array $c): void {
-  global $GAMES, $SITE;
-  $games = array_values(array_filter($GAMES, function ($g) use ($c) { return in_cat($g, $c['id']); }));
-  $p = cat_path($c); $n = f($c, 'name');
-  $low = mb_strtolower($n, 'UTF-8'); $own = preg_match('/^juegos\b|\bgames\b/u', $low);   // «Juegos de mesa…» ya lleva la palabra
+  global $SITE;
+  $node = cat_find($c['id']);
+  if (!$node) { page_404(); exit; }
+  $p = cat_path($c); $n = f($c, 'name'); $games = $node['g'];
+  $top = $node['top'] ?? null;
+  $low = mb_strtolower($n, 'UTF-8'); $own = preg_match('/^juegos\b|\bgames\b|^solitari|^educativ/u', $low);   // «Juegos de mesa…», «Solitarios» ya lo dicen
   $hd = $own ? $n : T('Juegos de ' . $low, $n . ' games');
-  page_list($p, [cat_path($c, 'es'), cat_path($c, 'en')], $c['emoji'] . ' ' . $hd, f($c, 'desc'), $games,
-    [[T('Inicio', 'Home'), home_path()], [$n, $p]], ($own ? $n . T(' gratis online', ', free online') . ' (' . count($games) . ')' : T('Juegos de ' . $low . ' gratis online (' . count($games) . ')', 'Free online ' . $low . ' games (' . count($games) . ')')) . ' · ' . $SITE, f($c, 'desc'));
+  if ($top && $top['c']['id'] === 'educativos') $hd = T('Juegos educativos de ' . $low, 'Educational ' . $n . ' games');
+  $crumbs = [[T('Inicio', 'Home'), home_path()]];
+  if ($top) $crumbs[] = [$top['n'], $top['p']];
+  $crumbs[] = [$n, $p];
+  $before = '';
+  if ($node['kids']) {   // categoría principal: sus subcategorías y una fila de cada una
+    $before .= chips_html($node['kids'], '', $node);
+    foreach ($node['kids'] as $k) {
+      $before .= '<h2><a href="' . h(url($k['p'])) . '">' . h($k['e'] . ' ' . $k['n']) . '</a> <span class="cnt">' . count($k['g']) . '</span><a class="see" href="' . h(url($k['p'])) . '">' . h(T('Ver los ' . count($k['g']), 'See all ' . count($k['g']))) . ' →</a></h2>'
+        . grid(array_slice($k['g'], 0, 8));
+    }
+    if ($c['id'] === 'educativos') $before .= '<h2>' . h(T('Por edad', 'By age')) . '</h2>' . edu_tiles('subj');
+    $before .= '<h2>' . h(T('Todos', 'All')) . ' <span class="cnt">' . count($games) . '</span></h2>';
+  } elseif ($top) {      // subcategoría: las demás de su categoría, para saltar de una a otra
+    $before .= chips_html($top['kids'], $p, $top);
+    if (count($games) > 6) $before .= '<h2>' . h(T('Todos', 'All')) . ' <span class="cnt">' . count($games) . '</span></h2>';
+  }
+  $title = ($own ? $n . T(' gratis online', ', free online') . ' (' . count($games) . ')' : T('Juegos de ' . $low . ' gratis online (' . count($games) . ')', 'Free online ' . $low . ' games (' . count($games) . ')')) . ' · ' . $SITE;
+  page_list($p, [cat_path($c, 'es'), cat_path($c, 'en')], $c['emoji'] . ' ' . $hd, f($c, 'desc'), $games, $crumbs, $title, f($c, 'desc'), ['before' => $before, 'norank' => (bool)$node['kids']]);
 }
 
 function page_subject(array $c): void {
@@ -933,10 +1112,12 @@ function page_game_edu(array $g): void {
 function page_game(array $g): void {
   global $COLS, $CATS, $CTRLS, $GAMES, $SITE, $L;
   if (is_edu($g)) { page_game_edu($g); return; }
-  $c = $CATS[$g['category_id']]; $col = $COLS[$g['collection_id']]; $ct = $CTRLS[$g['control_id']];
+  $c = $CATS[$g['main']]; $col = $COLS[$g['collection_id']] ?? reset($COLS); $ct = $CTRLS[$g['control_id']] ?? ['name_es' => '', 'name_en' => '', 'slug_es' => '', 'slug_en' => ''];
   $p = game_path($g); $t = f($g, 'title');
-  $crumbs = [[T('Inicio', 'Home'), home_path()], [f($col, 'name'), col_path($col)], [f($c, 'name'), cat_path($c)], [$t, $p]];
-  $related = uniq_games(array_filter($GAMES, function ($x) use ($g) { return in_cat($x, $g['category_id']) && $x['id'] !== $g['id'] && !is_edu($x) && (edu_ref($g) ?? '') !== $x['id']; }));
+  $crumbs = [[T('Inicio', 'Home'), home_path()]];
+  if ($c['parent'] !== '' && isset($CATS[$c['parent']])) $crumbs[] = [f($CATS[$c['parent']], 'name'), cat_path($CATS[$c['parent']])];
+  $crumbs[] = [f($c, 'name'), cat_path($c)]; $crumbs[] = [$t, $p];
+  $related = uniq_games(array_filter($GAMES, function ($x) use ($g) { return in_cat($x, $g['main']) && $x['id'] !== $g['id'] && !is_edu($x) && (edu_ref($g) ?? '') !== $x['id']; }));
   usort($related, function ($a, $b) use ($g) { return ($a['collection_id'] === $g['collection_id'] ? 0 : 1) - ($b['collection_id'] === $g['collection_id'] ? 0 : 1) ?: $a['sort'] - $b['sort']; });
   $related = array_slice($related, 0, 6);
   $ids = array_keys(array_filter($GAMES, function ($x) { return !is_edu($x); })); $i = array_search($g['id'], $ids, true);
@@ -976,7 +1157,7 @@ function page_game(array $g): void {
       <h2 style="margin-top:0"><?= h(T('Ficha del juego', 'Game details')) ?></h2>
       <dl class="facts">
         <dt><?= h(T('Colección', 'Collection')) ?></dt><dd><a href="<?= h(url(col_path($col))) ?>"><?= h(f($col, 'name')) ?></a></dd>
-        <dt><?= h(count($g['cats']) > 1 ? T('Categorías', 'Categories') : T('Categoría', 'Category')) ?></dt><dd><?= implode(' · ', array_map(function ($k) use ($CATS) { return '<a href="' . h(url(cat_path($CATS[$k]))) . '">' . h($CATS[$k]['emoji'] . ' ' . f($CATS[$k], 'name')) . '</a>'; }, array_values(array_filter($g['cats'], function ($k) use ($CATS) { return isset($CATS[$k]); })))) ?></dd>
+        <dt><?= h(count($g['cats']) > 1 ? T('Categorías', 'Categories') : T('Categoría', 'Category')) ?></dt><dd><?= implode(' · ', array_map(function ($k) use ($CATS) { return '<a href="' . h(url(cat_path($CATS[$k]))) . '">' . h($CATS[$k]['emoji'] . ' ' . f($CATS[$k], 'name')) . '</a>'; }, array_values(array_filter($g['cats'], function ($k) use ($CATS, $g) { if (!isset($CATS[$k])) return false; foreach ($g['cats'] as $o) if (($CATS[$o]['parent'] ?? '') === $k) return false; return true; })))) ?></dd>
         <dt><?= h(T('Control', 'Controls')) ?></dt><dd><a href="<?= h(url(ctrl_path($ct))) ?>"><?= h(f($ct, 'name')) ?></a></dd>
         <dt><?= h(T('Niveles', 'Levels')) ?></dt><dd><?= h(levels_label($g)) ?></dd>
         <dt><?= h(T('Vidas', 'Lives')) ?></dt><dd><?= h((string)$lives) ?></dd>
@@ -1201,6 +1382,7 @@ if (preg_match('#^/pwa/(index(pro|tv|mesa|solitarios)?(\.html)?)?$#', $path, $m)
   serve_index($m[2] ?? '');
 }
 if ($path === '/manifest.webmanifest') out_manifest();
+if (preg_match('#^/educativos(/|/index(\.html)?)?$#', $path)) { $ce = $CATS['educativos'] ?? null; redirect($ce ? url(cat_path($ce)) : (isset($COLS['edu']) ? url(col_path($COLS['edu'])) : home_url())); }
 // páginas de listado: solo con PORTADA (las URLs antiguas /jugar/{id} siguen redirigiendo al juego)
 if (!PORTADA && count($seg) === 2 && $k === ($EN ? 'game' : 'juego')) {   // sin fichas: /juego/{id} → al juego
   $g = $EN ? find_by($GAMES, 'slug_en', $arg) : ($GAMES[$arg] ?? null);

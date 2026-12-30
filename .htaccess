@@ -1,4 +1,5 @@
-# Arcade Perdido · Apache (mod_rewrite). Todo lo que no sea un archivo real lo resuelve index.php.
+# Apache (mod_rewrite). Todo lo que no sea un archivo real lo resuelve index.php.
+# Vale tal cual en la raíz de un dominio o en una subcarpeta (dominio.com/juegos/): no lleva rutas absolutas.
 Options -Indexes -MultiViews
 DirectoryIndex index.php index.html
 AddDefaultCharset utf-8
@@ -17,8 +18,9 @@ AddDefaultCharset utf-8
   RewriteRule ^pwa/(index(pro|tv|mesa|solitarios)?(\.html)?)?$ index.php [L]
 
   # La portada de los educativos es la de index.php
-  RewriteRule ^educativos/?$ /coleccion/educativos [R=301,L]
-  RewriteRule ^educativos/index(\.html)?$ /coleccion/educativos [R=301,L]
+  # (index.php redirige con la ruta buena aunque la web esté en una subcarpeta)
+  RewriteRule ^educativos/?$ index.php [L]
+  RewriteRule ^educativos/index(\.html)?$ index.php [L]
 
   # Visor de la base de datos (phpLiteAdmin, con contraseña): es lo único de data/ que se sirve
   RewriteRule ^data/julkadmin\.php$ - [L]
@@ -39,7 +41,7 @@ AddDefaultCharset utf-8
   RewriteCond %{THE_REQUEST} \s/+((?:[^\s?]*/)?)index\.html[\s?]
   RewriteRule ^ /%1 [R=301,L,NE]
   RewriteCond %{ENV:REDIRECT_STATUS} ^$
-  RewriteCond %{REQUEST_URI} !^/educativos/brain-academy/games/
+  RewriteCond %{REQUEST_URI} !/educativos/brain-academy/games/
   RewriteCond %{THE_REQUEST} \s/+([^\s?]+?)\.html[\s?]
   RewriteRule ^ /%1 [R=301,L,NE]
   # …y /pagina sirve pagina.html si existe
