@@ -1,9 +1,10 @@
 # Sube a juegosboom.com (dominio principal, /home/correote/microblog) por FTP cada cambio que llega a main.
 # Los subdominios ya se actualizan por su lado. Datos del FTP: secretos FTPUSER y FTPPASS del repositorio.
 # Solo sube lo que ha cambiado desde la última vez (guarda .ftp-deploy-sync-state.json en el servidor) y nunca
-# borra archivos que no haya subido él. Si el servidor no contesta, lo reintenta hasta tres veces. No toca:
-#   data/       las bases de datos y el panel (se editan en el servidor)
-#   .htaccess   el de la raíz del servidor es distinto del de GitHub y se conserva
+# borra archivos que no haya subido él. Si el servidor no contesta, lo reintenta hasta tres veces.
+# Sube la web entera (index.php, .htaccess, data/arcade.sqlite con el catálogo y data/.htaccess que la protege) y machaca
+# lo que haya. No toca: data/stats.sqlite y data/cms.sqlite (se escriben en el servidor) ni el visor julkadmin.php y su
+# configuración (llevan contraseña). Cambiar state-name obliga a subirlo todo otra vez desde cero.
 name: ftp-juegosboom
 on:
   workflow_dispatch:
@@ -25,15 +26,18 @@ jobs:
           protocol: ftps
           security: loose
           server-dir: ./
+          state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
             **/.git*/**
             .github/**
-            data/**
+            data/stats.sqlite*
+            data/cms.sqlite*
+            data/julkadmin.php
+            data/phpliteadmin.config.php
             herramientas/**
             autonomos/**
             **/node_modules/**
-            .htaccess
       - name: Esperar y reintentar
         if: steps.intento1.outcome == 'failure'
         run: sleep 60
@@ -48,15 +52,18 @@ jobs:
           protocol: ftps
           security: loose
           server-dir: ./
+          state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
             **/.git*/**
             .github/**
-            data/**
+            data/stats.sqlite*
+            data/cms.sqlite*
+            data/julkadmin.php
+            data/phpliteadmin.config.php
             herramientas/**
             autonomos/**
             **/node_modules/**
-            .htaccess
       - name: Esperar y reintentar
         if: steps.intento1.outcome == 'failure' && steps.intento2.outcome == 'failure'
         run: sleep 60
@@ -70,12 +77,15 @@ jobs:
           protocol: ftps
           security: loose
           server-dir: ./
+          state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
             **/.git*/**
             .github/**
-            data/**
+            data/stats.sqlite*
+            data/cms.sqlite*
+            data/julkadmin.php
+            data/phpliteadmin.config.php
             herramientas/**
             autonomos/**
             **/node_modules/**
-            .htaccess

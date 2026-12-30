@@ -1,0 +1,38 @@
+[
+{
+"id": "sauce",
+"cat": "soli-klondike",
+"desc_es": "Solitario de mesa en dos partes: columnas y abanicos de números iguales.",
+"desc_en": "Two-part table solitaire: columns and fans of equal ranks."
+},
+{
+"id": "demoniosyladrones",
+"cat": "soli-canfield",
+"desc_es": "Solitario de mesa en dos partes: medio Canfield y medio Cuarenta ladrones.",
+"desc_en": "Two-part table solitaire: half Canfield, half Forty Thieves."
+},
+{
+"id": "aguja",
+"cat": "soli-otros",
+"desc_es": "Solitario de mesa en dos partes: una reserva donde guardar muchas cartas.",
+"desc_en": "Two-part table solitaire: a reserve to keep lots of cards."
+},
+{
+"id": "pajar",
+"cat": "soli-otros",
+"desc_es": "Solitario de mesa en dos partes: una reserva donde guardar 8 cartas.",
+"desc_en": "Two-part table solitaire: a reserve to keep 8 cards."
+},
+{
+"id": "riodelos",
+"cat": "soli-abanicos",
+"desc_es": "Solitario de mesa en dos partes: abanicos de tres que suben y bajan.",
+"desc_en": "Two-part table solitaire: fans of three going up and down."
+},
+{
+"id": "antares",
+"cat": "soli-cartalibre",
+"desc_es": "Solitario de mesa en dos partes: medio Carta libre y medio Escorpión.",
+"desc_en": "Two-part table solitaire: half FreeCell, half Scorpion."
+}
+]

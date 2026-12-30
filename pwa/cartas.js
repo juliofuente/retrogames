@@ -105,15 +105,18 @@
   A.paciencia = function (V) {
     // las reglas son los mismos objetos de la variante: su init(lv) puede cambiarlas según el nivel
     const F = V.found = Object.assign({ base: 1, step: 1, suit: 'suit', wrap: false, mode: 'build' }, V.found || {});
-    const TB = V.tab = Object.assign({ build: 'alt', dir: -1, wrap: false, move: 'seq', empty: 'any', from: null }, V.tab || {});
+    let TB = V.tab = Object.assign({ build: 'alt', dir: -1, wrap: false, move: 'seq', empty: 'any', from: null }, V.tab || {});
     const ST = V.stock = Object.assign({ to: 'waste', n: 1, redeals: Infinity }, V.stock || {});
 
     /* ---------- reglas (sobre un estado st y la lista de montones D) ---------- */
     const kinds = (D, k) => D.reduce((o, d, i) => (d.k === k && o.push(i), o), []);
     const top = (st, i) => { const p = st.p[i]; return p.length ? p[p.length - 1] : null; };
     function freeGrid(st, D, i) { const d = D[i]; return !d.cov || d.cov.every((j) => !st.p[j].length); }
+    // reglas propias de un montón (d.tb), para mesas con dos partes (Batsford, Antares, Wave Motion…)
+    const TB0 = TB, tbOf = (d) => (d && d.tb ? d.tbx || (d.tbx = Object.assign({}, TB0, d.tb)) : TB0);
+    const withTB = (d, fn) => { if (!d || !d.tb) return fn(); const sv = TB; TB = tbOf(d); try { return fn(); } finally { TB = sv; } };
     function fitsTab(c, on) {
-      if (TB.build === 'free') return true; if (TB.build === 'none') return false;
+      if (TB.build === 'free') return true; if (TB.build === 'none') return false; if (TB.build === 'rank') return R(c) === R(on);
       let want = R(on) + TB.dir; if (TB.wrap) want = wrap13(want);
       if (R(c) !== want) { if (!TB.updown) return false; let w2 = R(on) - TB.dir; if (TB.wrap) w2 = wrap13(w2); if (R(c) !== w2) return false; }
       if (TB.build === 'alt') return RED(c) !== RED(on);
@@ -139,22 +142,26 @@
     function canTake(st, D, i, n) {
       const d = D[i], p = st.p[i]; if (n < 1 || n > p.length) return false;
       const cs = p.slice(p.length - n); if (!cs.every(isUp)) return false;
+      if (d.k === 'tab' && d.tb) return withTB(d, () => takeTab(cs, n));
       switch (d.k) {
-        case 'tab': if (n === 1) return true;
-          if (TB.move === 'one') return !!V.supermove && seqOK(cs, false);
-          if (TB.move === 'any') return true;
-          if (TB.move === 'run') return seqOK(cs, true);
-          if (TB.move === 'crun') return seqOK(cs, 'color');
-          return seqOK(cs, false);
+        case 'tab': return takeTab(cs, n);
         case 'waste': case 'res': case 'cell': return n === 1;
         case 'grid': return n === 1 && freeGrid(st, D, i);
         case 'found': return n === 1 && F.mode === 'build' && V.takeBack !== false;
         default: return false;
       }
     }
+    function takeTab(cs, n) {
+      if (n === 1) return true; if (TB.move === 'none') return false;
+      if (TB.move === 'one') return !!V.supermove && seqOK(cs, false);
+      if (TB.move === 'any') return true;
+      if (TB.move === 'run') return seqOK(cs, true);
+      if (TB.move === 'crun') return seqOK(cs, 'color');
+      return seqOK(cs, false);
+    }
     function superLimit(st, D, to) {
       const cells = kinds(D, 'cell').filter((j) => !st.p[j].length).length;
-      const empt = kinds(D, 'tab').filter((j) => j !== to && !st.p[j].length && TB.empty === 'any').length;
+      const empt = kinds(D, 'tab').filter((j) => j !== to && !st.p[j].length && tbOf(D[j]).empty === 'any').length;
       return (cells + 1) * Math.pow(2, empt);
     }
     function canDrop(st, D, from, n, to) {
@@ -163,13 +170,14 @@
       switch (d.k) {
         case 'found': return D[from].k !== 'found' && fitsFound(st, D, to, cs) && (F.mode !== 'run' || D[from].k === 'tab');
         case 'cell': return n === 1 && !q.length;
-        case 'tab': {
+        case 'tab': return withTB(d, () => {
           if (TB.from && TB.from.indexOf(D[from].k) < 0) return false;
+          if (TB.accept && !TB.accept(cs, D[from], st)) return false;
           if (TB.move === 'one' && V.supermove && n > 1 && n > superLimit(st, D, to)) return false;
           if (TB.max && q.length + n > TB.max) return false;
           if (!q.length) return TB.empty === 'any' || (TB.empty === 'K' && R(cs[0]) === 13) || (typeof TB.empty === 'function' && TB.empty(cs[0], st));
           const t = q[q.length - 1]; return isUp(t) && fitsTab(cs[0], t);
-        }
+        });
         default: return false;
       }
     }
@@ -199,7 +207,7 @@
         const p = st.p[i]; if (!p.length || d.k === 'stock' || d.k === 'disc') return;
         const maxN = d.k === 'tab' ? p.length : 1;
         for (let n = 1; n <= maxN; n++) {
-          if (!canTake(st, D, i, n)) { if (d.k === 'tab' && TB.move !== 'any') break; else continue; }
+          if (!canTake(st, D, i, n)) { if (d.k === 'tab' && tbOf(d).move !== 'any') break; else continue; }
           D.forEach((d2, j) => { if (canDrop(st, D, i, n, j)) out.push({ f: i, n, t: j }); });
         }
       });
@@ -295,6 +303,7 @@
     // heurística: cartas que faltan por subir + lo enterradas que están las siguientes que necesitan las bases
     function heur(st, D) {
       const fs = kinds(D, 'found'); let h = 0, inF = 0;
+      if (V.heur) return V.heur(st, D);
       if (V.won) { D.forEach((d, i) => { const p = st.p[i]; if (d.k === 'tab' || d.k === 'grid' || d.k === 'res' || d.k === 'cell') { h += p.length * 10; for (const x of p) if (!isUp(x)) h += 2; if (d.k === 'grid' && p.length && !freeGrid(st, D, i)) h += 3; } if (d.k === 'stock') h += p.length * 2; }); return h; }
       for (const j of fs) inF += st.p[j].length;
       h += (52 * (V.decks || 1) - inF) * 10;
@@ -315,7 +324,7 @@
       return h;
     }
     function solve(st0, D, budget) {
-      const tabs = kinds(D, 'tab'), cells = kinds(D, 'cell'), canon = V.canon !== false && kinds(D, 'stock').length === 0 && kinds(D, 'grid').length === 0;
+      const tabs = kinds(D, 'tab'), cells = kinds(D, 'cell'), canon = V.canon !== false && !D.some((d) => d.tb) && kinds(D, 'stock').length === 0 && kinds(D, 'grid').length === 0;
       const ckey = (st) => !canon ? key(st) : st.p.map((p, i) => tabs.indexOf(i) >= 0 || cells.indexOf(i) >= 0 ? null : p.join(',')).join('|') + '#' + tabs.map((i) => st.p[i].join(',')).sort().join('|') + '#' + cells.map((i) => st.p[i].join(',')).sort().join('|') + (st.rr || 0) + '.' + (st.rd || 0);
       const heap = [], push = (n) => { heap.push(n); let k = heap.length - 1; while (k) { const q = (k - 1) >> 1; if (heap[q].f <= n.f) break; heap[k] = heap[q]; k = q; } heap[k] = n; };
       const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].f < heap[c].f) c++; if (heap[c].f >= last.f) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
@@ -507,7 +516,7 @@
         if (d.k === 'found') lab = F.mode === 'run' ? 'K→A' : d.suit ? sym(d.suit - 1) : F.mode === 'updown' ? '±1' : RANK[fBase(s.st, s.D, d.i)] || '';
         else if (d.k === 'stock') lab = stockMove(s.st, s.D) ? '↻' : '✕';
         else if (d.k === 'cell') lab = '◇';
-        else if (d.k === 'tab') lab = TB.empty === 'K' ? 'K' : TB.empty === 'none' ? '' : '';
+        else if (d.k === 'tab') lab = tbOf(d).empty === 'K' ? 'K' : tbOf(d).empty === 'none' ? '' : '';
       }
       if (lab) A.txt(ctx, lab, x + w / 2, y + h / 2, Math.min(w * 0.38, 26), 'rgba(255,255,255,.32)', 'center', 900, null, SF);
       if (d.k === 'found' && Array.isArray(F.step)) A.txt(ctx, '+' + fStep(s.D, d.i), x + w / 2, y + h + 9, 11, 'rgba(255,255,255,.7)', 'center', 800);
@@ -656,6 +665,7 @@
       const btn = (id) => s.btns.find((b) => b.id === id);
       // 1. objetivo
       if (V.pair) out.push({ piles: all('grid').concat(all('tab'), all('disc')), t: V.tutGoal || T('🎯 Objetivo: desmontar la pirámide quitando parejas que sumen 13 (A vale 1, J 11, Q 12; la K se va sola). Toca una carta y luego su pareja. Solo valen las cartas que no tienen otra encima.', '🎯 Goal: take the pyramid apart by removing pairs that add up to 13 (A is 1, J 11, Q 12; a K goes by itself). Tap a card and then its partner. Only cards with nothing on top count.') });
+      else if (V.tutGoal) out.push({ piles: all('tab'), t: V.tutGoal });
       else if (F.mode === 'run') out.push({ piles: all('found'), t: T('🎯 Objetivo: formar escaleras completas de la K al A ' + (F.run === 'alt' ? 'alternando colores' : 'del mismo palo') + '. Cada una que termines en la mesa sube sola aquí.', '🎯 Goal: build complete runs from K down to A ' + (F.run === 'alt' ? 'in alternating colours' : 'in the same suit') + '. Each one you finish on the table comes up here by itself.') });
       else if (F.mode === 'updown') out.push({ piles: all('found'), t: T('🎯 Objetivo: dejar la mesa vacía. Trae aquí cartas que sean un número más o uno menos que la de arriba, de cualquier palo' + (F.wrap ? ' (tras la K va el A).' : '; la K no admite nada.'), '🎯 Goal: clear the table. Bring here cards one rank higher or lower than the top one, any suit' + (F.wrap ? ' (A follows K).' : '; nothing goes on a K.')) });
       else {
@@ -666,8 +676,10 @@
         out.push({ piles: all('found'), t: T('🎯 Objetivo: subir todas las cartas a estas ' + nf + ' bases. Las bases ' + base + ', ' + su + '.', '🎯 Goal: move every card up to these ' + nf + ' foundations. They ' + base + ', ' + su + '.') });
       }
       // 2. la mesa
-      const tabs = all('tab'), grid = all('grid');
-      if (tabs.length) {
+      const tabs0 = all('tab'), grid = all('grid'), groups = new Map();
+      for (const i of tabs0) { const d = s.D[i], k = d.tb ? d.tbSay || JSON.stringify(d.tb) : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+      for (const tabs of groups.values()) withTB(s.D[tabs[0]], () => {
+        if (s.D[tabs[0]].tbSay) return out.push({ piles: tabs, t: s.D[tabs[0]].tbSay });
         let t;
         if (TB.build === 'none') t = T('La mesa: aquí no se pone una carta sobre otra; solo se juega la carta de arriba de cada montón.', 'The table: you cannot put cards on each other here; only the top card of each pile plays.');
         else if (TB.build === 'free') t = T('Los descartes: la carta del mazo que no pueda subir a una base va a uno de estos montones. Solo se juega la de arriba, así que encima pon las que vayas a necesitar antes.', 'The waste piles: a stock card that cannot go up to a foundation goes on one of these. Only the top card plays, so put the ones you will need sooner on top.');
@@ -678,7 +690,7 @@
           if (TB.max) t += ' ' + T('Cada montón tiene como mucho ' + TB.max + ' cartas.', 'Each pile holds ' + TB.max + ' cards at most.');
         }
         out.push({ piles: tabs, t });
-      }
+      });
       if (grid.length && !V.pair) out.push({ piles: grid, t: T('Las montañas: solo se juegan las cartas que no tienen otra encima. Las tapadas se dan la vuelta solas cuando quedan libres.', 'The peaks: only cards with nothing on top can be played. Face-down cards turn over by themselves when they become free.') });
       // 3. celdas y reserva
       if (all('cell').length) out.push({ piles: all('cell'), t: T('Las celdas: cada una guarda una carta mientras haces sitio. Úsalas con cabeza: si se llenan todas, te quedas sin margen.', 'The cells: each one holds a card while you make room. Use them wisely: if they all fill up, you run out of room.') });
@@ -759,7 +771,8 @@
     /* ---------- demo guiada: primero se explica la jugada (texto corto + «Ver jugada»), luego se hace despacio ---------- */
     const SHOTM = typeof location !== 'undefined' && /[?&]shot=1/.test(location.search);
     const nm = (x) => RANK[R(x)] + SUIT[S(x)];
-    function explain(g, m) {
+    function explain(g, m) { return m.f != null && g.s.D[m.t].tb ? withTB(g.s.D[m.t], () => explain0(g, m)) : explain0(g, m); }
+    function explain0(g, m) {
       const s = g.s, D = s.D, st = s.st;
       if (m.stock) { if (ST.to === 'tab') return T('No hay más jugadas: toca el mazo para repartir una carta a cada columna.', 'No more moves: tap the stock to deal a card to each column.'); if (ST.to === 'found') return T('No hay jugada: toca el mazo para poner otra carta en la base.', 'No move: tap the stock to put a new card on the foundation.'); return m.redeal ? T('El mazo se ha acabado: tócalo para darle la vuelta.', 'The stock is empty: tap it to turn it over.') : T('No hay nada mejor: toca el mazo para sacar carta.', 'Nothing better: tap the stock to draw.'); }
       if (m.rdl) return T('Atascados: pulsa 🔀 para barajar y repartir otra vez.', 'Stuck: press 🔀 to shuffle and deal again.');
@@ -1183,8 +1196,11 @@
       tb.forEach((d) => { const r = Math.floor(d.n / per), q = d.n % per; d.x = 6 + q * slotW + (slotW - cw * 1.6) / 2; d.y = y0 + (ch + gapY) * (r + 1); d.maxW = cw * 1.6; d.step = 0.3; });
       return;
     }
-    const left = stk.concat(wa, rs.length === 1 ? rs : []), openRes = rs.length > 1 ? rs : [];
-    const tabRows = tb.length > 10 ? 2 : 1, perRow = Math.ceil(tb.length / tabRows);
+    // o.topTab: los últimos montones de la mesa van arriba, junto al mazo (reservas de Batsford, Needle…)
+    // o.split: la mesa en dos filas, la segunda desde ese montón (mesas de dos partes) · o.splitH: alto de la primera fila (0-1)
+    const tt = o.topTab ? tb.splice(tb.length - o.topTab) : [];
+    const left = stk.concat(wa, rs.length === 1 ? rs : [], tt), openRes = rs.length > 1 ? rs : [];
+    const sp = o.split, tabRows = sp ? 2 : o.perRow ? Math.ceil(tb.length / o.perRow) : tb.length > 10 ? 2 : 1, perRow = sp ? Math.max(sp, tb.length - sp) : Math.ceil(tb.length / tabRows);
     const top1 = left.length + ce.length, gap1 = top1 && fo.length ? 1 : 0;
     let N = Math.max(perRow, top1 + gap1 + fo.length), rowsTop = 1;
     if (top1 + gap1 + fo.length > Math.max(perRow, 8)) { N = Math.max(perRow, top1, fo.length); rowsTop = top1 ? 2 : 1; }
@@ -1195,7 +1211,12 @@
     if (rowsTop === 1) fo.forEach((d, i) => { d.x = c.x(N - fo.length + i); d.y = y0; });
     else fo.forEach((d, i) => { d.x = c.x((N - fo.length) / 2 + i); d.y = y0 + ch + 8; });
     const ty = y0 + rowsTop * (ch + 8) + 6, bottom = g.bot - 4 - resRows * (ch + 4), rowH = (bottom - ty) / tabRows;
-    tb.forEach((d, i) => { const r = Math.floor(i / perRow), q = i % perRow, inRow = Math.min(perRow, tb.length - r * perRow); d.x = c.x((N - inRow) / 2 + q); d.y = ty + r * rowH; d.maxH = rowH - 8; });
+    const h0 = sp ? (bottom - ty) * (o.splitH || 0.5) : rowH;
+    tt.forEach((d) => { d.maxH = ch * 1.6; });
+    tb.forEach((d, i) => {
+      const r = sp ? (i < sp ? 0 : 1) : Math.floor(i / perRow), q = sp ? (i < sp ? i : i - sp) : i % perRow, inRow = sp ? (r ? tb.length - sp : sp) : Math.min(perRow, tb.length - r * perRow);
+      d.x = c.x((N - inRow) / 2 + q); d.y = ty + (sp ? (r ? h0 : 0) : r * rowH); d.maxH = (sp ? (r ? bottom - ty - h0 : h0) : rowH) - 8;
+    });
     openRes.forEach((d, i) => { const r = Math.floor(i / N), inRow = Math.min(N, openRes.length - r * N); d.x = c.x((N - inRow) / 2 + (i % N)); d.y = bottom + 4 + r * (ch + 4); });
   };
 })();
