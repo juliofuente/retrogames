@@ -1,0 +1,72 @@
+{
+    "type": "playable",
+    "game": "reytut",
+    "emoji": "🗿",
+    "levels": 80,
+    "level": 1,
+    "url": {
+        "es": "https://juegosboom.com/reytut",
+        "en": "https://juegosboom.com/reytut/en"
+    },
+    "play": {
+        "es": "https://juegosboom.com/reytut/es?playable=1",
+        "en": "https://juegosboom.com/reytut/en?playable=1"
+    },
+    "delay": 3,
+    "every_hours": 12,
+    "closed_hours": 24,
+    "hint_seconds": 7,
+    "colors": {
+        "bg1": "#a61e4d",
+        "bg2": "#4a0b22",
+        "accent": "#b197fc",
+        "cta": "#ffd43b",
+        "ctaText": "#2b1a0e"
+    },
+    "texts": {
+        "es": {
+            "brand": "🗿 El rey Tut",
+            "loading": "Cargando el juego…",
+            "hint": "👉 Desmonta el pirámide de 28 cartas quitando parejas que sumen 13.",
+            "cta": "Juega los 80 niveles gratis ▶",
+            "later": "Seguir leyendo",
+            "winTitle": "¡Nivel superado!",
+            "winSub": "¿Te ha gustado? Te quedan {n} niveles más esperándote.",
+            "winSubEnd": "¿Te ha gustado? Hay muchos más juegos gratis.",
+            "overTitle": "¡Casi!",
+            "recordTitle": "¡Buena partida!",
+            "overSub": "¿Lo intentas otra vez o juegas al juego entero?",
+            "overSubScore": "Has hecho {n} puntos. ¿Superas tu récord en el juego completo?",
+            "again": "🔄 Otra vez",
+            "mini": "El rey Tut",
+            "miniPaused": "⏸ En pausa · ¡sigue jugando!",
+            "miniEnd": "¡Juega al juego entero!",
+            "bar": "🗿 ¿Superas un nivel de El rey Tut?",
+            "barCta": "Jugar",
+            "close": "Cerrar",
+            "expand": "Ampliar"
+        },
+        "en": {
+            "brand": "🗿 King Tut",
+            "loading": "Loading the game…",
+            "hint": "👉 Take apart the pyramid of 28 cards by removing pairs that add up to 13.",
+            "cta": "Play all 80 levels free ▶",
+            "later": "Keep reading",
+            "winTitle": "Level cleared!",
+            "winSub": "Did you like it? {n} more levels are waiting for you.",
+            "winSubEnd": "Did you like it? There are plenty more free games.",
+            "overTitle": "So close!",
+            "recordTitle": "Nice game!",
+            "overSub": "Try again, or play the full game?",
+            "overSubScore": "You scored {n} points. Can you beat it in the full game?",
+            "again": "🔄 Again",
+            "mini": "King Tut",
+            "miniPaused": "⏸ Paused · keep playing!",
+            "miniEnd": "Play the full game!",
+            "bar": "🗿 Can you clear a level of King Tut?",
+            "barCta": "Play",
+            "close": "Close",
+            "expand": "Expand"
+        }
+    }
+}

@@ -1,0 +1,110 @@
+[
+{
+"id": "piramideoscura",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13 a oscuras.",
+"desc_en": "Pairs solitaire: pairs that add up to 13 in the dark."
+},
+{
+"id": "reytut",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13.",
+"desc_en": "Pairs solitaire: pairs that add up to 13."
+},
+{
+"id": "triangulo",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13.",
+"desc_en": "Pairs solitaire: pairs that add up to 13."
+},
+{
+"id": "triangulodelonce",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 11.",
+"desc_en": "Pairs solitaire: pairs that add up to 11."
+},
+{
+"id": "piramidedoble",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13.",
+"desc_en": "Pairs solitaire: pairs that add up to 13."
+},
+{
+"id": "giza",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13.",
+"desc_en": "Pairs solitaire: pairs that add up to 13."
+},
+{
+"id": "keops",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas de números seguidos.",
+"desc_en": "Pairs solitaire: pairs of consecutive ranks."
+},
+{
+"id": "piramidedelonce",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 11.",
+"desc_en": "Pairs solitaire: pairs that add up to 11."
+},
+{
+"id": "trece",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 13 con 10 cartas.",
+"desc_en": "Pairs solitaire: pairs that add up to 13 with 10 cards."
+},
+{
+"id": "parejassimples",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas iguales con 9 cartas.",
+"desc_en": "Pairs solitaire: matching pairs with 9 cards."
+},
+{
+"id": "decenas",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 10 con 13 cartas.",
+"desc_en": "Pairs solitaire: pairs that add up to 10 with 13 cards."
+},
+{
+"id": "bloquediez",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 10 con 9 cartas.",
+"desc_en": "Pairs solitaire: pairs that add up to 10 with 9 cards."
+},
+{
+"id": "nueves",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 9 con 9 cartas.",
+"desc_en": "Pairs solitaire: pairs that add up to 9 with 9 cards."
+},
+{
+"id": "oncesdelpalo",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: once del mismo palo con 15 cartas.",
+"desc_en": "Pairs solitaire: eleven in one suit with 15 cards."
+},
+{
+"id": "catorcefuera",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 14 en 12 columnas.",
+"desc_en": "Pairs solitaire: pairs that add up to 14 in 12 columns."
+},
+{
+"id": "parejaspacientes",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas iguales en 13 columnas.",
+"desc_en": "Pairs solitaire: matching pairs in 13 columns."
+},
+{
+"id": "isabel",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas iguales en 13 columnas.",
+"desc_en": "Pairs solitaire: matching pairs in 13 columns."
+},
+{
+"id": "diezfuera",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 10 en 12 columnas.",
+"desc_en": "Pairs solitaire: pairs that add up to 10 in 12 columns."
+}
+]
