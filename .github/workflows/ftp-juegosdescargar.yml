@@ -1,0 +1,39 @@
+# Comprueba si el usuario FTP de juegosboom.com llega a la carpeta juegosdescargar.es. Solo lee.
+# El registro es público: no se escriben rutas ni nombres del servidor, solo sí o no.
+name: ftp-juegosdescargar
+on:
+  push:
+    branches: [juegosdescargar]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          U: ${{ secrets.FTPUSER }}
+          P: ${{ secrets.FTPPASS }}
+        shell: python
+        run: |
+          import ftplib, os, time
+          for i in range(3):
+              try:
+                  f = ftplib.FTP_TLS('ftp.juegosboom.com', timeout=40)
+                  f.login(os.environ['U'], os.environ['P']); f.prot_p(); break
+              except Exception as e:
+                  print('intento', i + 1, type(e).__name__)
+                  if i == 2: raise SystemExit('sin conexion')
+                  time.sleep(30)
+          ini = f.pwd()
+          print('la raiz del usuario es /:', ini == '/')
+          for n, r in enumerate(['juegosdescargar.es', '../juegosdescargar.es', '/juegosdescargar.es', '/home/correote/juegosdescargar.es']):
+              try:
+                  f.cwd(ini); f.cwd(r)
+              except ftplib.all_errors as e:
+                  print('ruta', n, 'NO', str(e)[:3]); continue
+              def tam(x):
+                  try: f.voidcmd('TYPE I'); return f.size(x)
+                  except ftplib.all_errors: return None
+              print('ruta', n, 'SI index.php:', tam('index.php'), 'config.local.php:', tam('config.local.php') is not None, 'htaccess:', tam('.htaccess'))
+          f.quit()
