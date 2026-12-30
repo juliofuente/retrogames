@@ -59,6 +59,13 @@ if ($path === '/cms') { $CMS_URL = url('/cms'); $SITE_URL = url('/'); require __
    Se añaden al final, sobre la respuesta ya hecha: el script de AdSense antes de </head> y el de estadísticas antes de </body>.
    No se repiten si la página ya los trae (los educativos que se sirven tal cual también los llevan en su HTML). */
 define('ADSENSE_CLIENT', 'ca-pub-2798436891455671');
+// Bloques de anuncio fijos dentro de los juegos (además de los automáticos). Crea en AdSense → Anuncios → «Por bloque de anuncios»
+// un bloque «Display» adaptable para cada sitio y pega aquí su número (data-ad-slot). Vacío = ese hueco no sale.
+//   menu:  debajo de los botones en la pantalla de inicio del juego
+//   panel: en la pantalla de nivel superado / fin de partida (no en todas: cada ADSENSE_PANEL_EVERY veces)
+// No salen nunca en los vídeos (grabador), en las capturas, en el intersticial jugable ni en las apps.
+define('ADSENSE_SLOTS', ['menu' => '', 'panel' => '']);
+define('ADSENSE_PANEL_EVERY', 3);
 function ads_html(string $html): string {
   foreach (headers_list() as $hd) if (stripos($hd, 'content-type:') === 0 && stripos($hd, 'text/html') === false) return $html;
   if (stripos($html, '<html') === false && stripos($html, '<!doctype') === false) return $html;
@@ -66,6 +73,10 @@ function ads_html(string $html): string {
   if (stripos($html, 'adsbygoogle.js') === false) {
     $ad = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' . ADSENSE_CLIENT . '" crossorigin="anonymous"></script>';
     $p = stripos($html, '</head>'); if ($p === false) $p = stripos($html, '<body'); if ($p !== false) $html = substr_replace($html, $ad . "\n", $p, 0);
+  }
+  if (array_filter(ADSENSE_SLOTS) && stripos($html, 'ARCADE_ADS') === false) {   // huecos para bloques de anuncio fijos (pwa/common.js los coloca)
+    $cfg = '<script>window.ARCADE_ADS=' . json_encode(['client' => ADSENSE_CLIENT, 'slots' => array_filter(ADSENSE_SLOTS), 'every' => ADSENSE_PANEL_EVERY]) . ';</script>';
+    $p = stripos($html, '</head>'); if ($p !== false) $html = substr_replace($html, $cfg . "\n", $p, 0);
   }
   if (stripos($html, 'beebomstats.js') === false) {
     $st = '<script src="https://bitelchux.github.io//beebomstats.js"></script>';

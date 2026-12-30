@@ -15,6 +15,27 @@
   const wrap13 = (r) => ((r - 1 + 13 * 4) % 13) + 1;
   A.cartas = { S, R, RED, SUIT, RANK, DOWN, card, isUp };
 
+  /* ---------- palos dibujados a mano (vectores): nítidos a cualquier tamaño y iguales en todos los dispositivos ---------- */
+  function suitPath(x, su) {   // en una caja de 1×1 centrada en 0,0 (0 picas, 1 corazones, 2 rombos, 3 tréboles)
+    x.beginPath();
+    if (su === 1) { x.moveTo(0, 0.44); x.bezierCurveTo(-0.6, 0.02, -0.52, -0.46, -0.24, -0.44); x.bezierCurveTo(-0.08, -0.43, 0, -0.32, 0, -0.2); x.bezierCurveTo(0, -0.32, 0.08, -0.43, 0.24, -0.44); x.bezierCurveTo(0.52, -0.46, 0.6, 0.02, 0, 0.44); }
+    else if (su === 2) { x.moveTo(0, -0.48); x.quadraticCurveTo(0.14, -0.2, 0.36, 0); x.quadraticCurveTo(0.14, 0.2, 0, 0.48); x.quadraticCurveTo(-0.14, 0.2, -0.36, 0); x.quadraticCurveTo(-0.14, -0.2, 0, -0.48); }
+    else if (su === 0) { x.moveTo(0, -0.47); x.bezierCurveTo(0.2, -0.24, 0.58, -0.06, 0.48, 0.18); x.bezierCurveTo(0.4, 0.37, 0.14, 0.36, 0.04, 0.22); x.quadraticCurveTo(0.06, 0.38, 0.16, 0.47); x.lineTo(-0.16, 0.47); x.quadraticCurveTo(-0.06, 0.38, -0.04, 0.22); x.bezierCurveTo(-0.14, 0.36, -0.4, 0.37, -0.48, 0.18); x.bezierCurveTo(-0.58, -0.06, -0.2, -0.24, 0, -0.47); }
+    else { const c = (cx, cy) => { x.moveTo(cx + 0.21, cy); x.arc(cx, cy, 0.21, 0, Math.PI * 2); }; c(0, -0.22); c(-0.24, 0.07); c(0.24, 0.07); x.moveTo(-0.08, -0.04); x.lineTo(0.08, -0.04); x.lineTo(0.1, 0.12); x.lineTo(-0.1, 0.12); x.closePath(); x.moveTo(-0.04, 0.12); x.quadraticCurveTo(-0.03, 0.36, -0.17, 0.47); x.lineTo(0.17, 0.47); x.quadraticCurveTo(0.03, 0.36, 0.04, 0.12); x.closePath(); }
+  }
+  A.drawSuit = (x, su, cx, cy, size, color, rot) => {
+    x.save(); x.translate(cx, cy); if (rot) x.rotate(rot); x.scale(size, size); suitPath(x, su); x.fillStyle = color; x.fill('nonzero'); x.restore();
+  };
+  // corona pequeña (rey) o diadema (reina) para las figuras
+  function crown(x, cx, cy, w, color, queen) {
+    x.save(); x.translate(cx, cy); x.scale(w, w); x.beginPath();
+    if (queen) { x.moveTo(-0.5, 0.2); x.quadraticCurveTo(-0.35, -0.2, -0.25, 0.02); x.quadraticCurveTo(0, -0.5, 0.25, 0.02); x.quadraticCurveTo(0.35, -0.2, 0.5, 0.2); x.closePath(); }
+    else { x.moveTo(-0.5, 0.22); x.lineTo(-0.5, -0.22); x.lineTo(-0.25, 0.02); x.lineTo(0, -0.34); x.lineTo(0.25, 0.02); x.lineTo(0.5, -0.22); x.lineTo(0.5, 0.22); x.closePath(); }
+    x.fillStyle = color; x.fill(); x.fillStyle = '#fff8e1'; for (const px of queen ? [0] : [-0.5, 0, 0.5]) { x.beginPath(); x.arc(px, queen ? -0.28 : px === 0 ? -0.36 : -0.24, 0.07, 0, 7); x.fill(); }
+    x.restore();
+  }
+  A.cardStyle = { red: '#c8102e', black: '#15171c', gold: '#b08d3a', crown };
+
   /* ---------- A.baraja: cartas sueltas para juegos de mesa (francesa 'fr' o española 'es') ----------
      carta = { k: 'es' | 'fr', s: palo 0..3, r: número (es: 1-7, 10-12 · fr: 1-13) } */
   A.baraja = (function () {
@@ -328,6 +349,7 @@
       return { D, st: best };
     }
 
+    A.paciencia.dbg = { newDeal, solve, won, moves, apply };   // para las pruebas automáticas (herramientas)
     /* ---------- geometría ---------- */
     const UI = 44;   // franja de arriba (estado y botones)
     function place(g) {
@@ -382,48 +404,74 @@
     function paintFace(c, w, h) {
       const dpr = A.dpr, cv = document.createElement('canvas'); cv.width = Math.ceil((w + 4) * dpr); cv.height = Math.ceil((h + 6) * dpr);
       const x = cv.getContext('2d'); x.scale(dpr, dpr); x.translate(1, 1);
-      const r = w * 0.09, rk = R(c), su = S(c), col = RED(c) ? '#d6336c' : '#1f2340', col2 = RED(c) ? '#e8590c' : '#3b3f74';
-      x.fillStyle = 'rgba(0,0,0,.28)'; A.rr(x, 0.5, 2.2, w, h, r); x.fill();
-      const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#f1ece2');
-      x.fillStyle = gr; A.rr(x, 0, 0, w, h, r); x.fill(); x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1; x.stroke();
-      const fs = Math.max(9, w * 0.3), big = h > 92;
-      const corner = () => { A.txt(x, RANK[rk], w * 0.07 + (rk === 10 ? -w * 0.02 : 0), fs * 0.62, fs, col, 'left', 900, null, SF); A.txt(x, sym(su), w * 0.07 + fs * 0.05, fs * 1.45, fs * 0.72, col, 'left', 900, null, SF); };
+      const r = w * 0.08, rk = R(c), su = S(c), col = RED(c) ? A.cardStyle.red : A.cardStyle.black;
+      // sombra suave y cartulina con un poco de relieve
+      x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = Math.max(2, w * 0.05); x.shadowOffsetY = Math.max(1, w * 0.02);
+      x.fillStyle = '#fff'; A.rr(x, 0, 0, w, h, r); x.fill(); x.restore();
+      const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#f6f3ec');
+      x.fillStyle = gr; A.rr(x, 0, 0, w, h, r); x.fill(); x.strokeStyle = 'rgba(20,20,30,.22)'; x.lineWidth = 1; x.stroke();
+      const big = h > 92, fs = Math.max(9, w * (big ? 0.24 : 0.3)), rankTxt = RANK[rk];
+      const corner = () => {
+        A.txt(x, rankTxt, w * 0.13, fs * 0.62, fs * (rk === 10 ? 0.86 : 1), col, 'center', 700, null, SF);
+        A.drawSuit(x, su, w * 0.13, fs * 1.38, fs * 0.62, col);
+      };
       corner();
       if (big) { x.save(); x.translate(w, h); x.rotate(Math.PI); corner(); x.restore(); }
-      else A.txt(x, sym(su), w * 0.93, fs * 0.62, fs * 0.8, col, 'right', 900, null, SF);
-      const cx = w / 2, cy = h * (big ? 0.5 : 0.63);
-      if (rk >= 11) {   // figuras: marco de color con el personaje
-        const fx = big ? w * 0.2 : w * 0.12, fy = big ? h * 0.17 : h * 0.36, fw = w - fx * 2, fh = big ? h * 0.66 : h * 0.58;
-        const g2 = x.createLinearGradient(0, fy, 0, fy + fh); g2.addColorStop(0, RED(c) ? '#ffe3ec' : '#e5e8ff'); g2.addColorStop(1, RED(c) ? '#ffc9d6' : '#c5cbff');
-        x.fillStyle = g2; A.rr(x, fx, fy, fw, fh, w * 0.06); x.fill(); x.strokeStyle = col2; x.lineWidth = Math.max(1, w * 0.025); x.stroke();
-        A.emoji(x, FACE[rk], cx, fy + fh * 0.52, Math.min(fw, fh) * 0.78);
-      } else if (rk === 1) {
-        x.fillStyle = RED(c) ? 'rgba(214,51,108,.08)' : 'rgba(31,35,64,.07)'; x.beginPath(); x.arc(cx, cy, w * 0.3, 0, 7); x.fill();
-        A.txt(x, sym(su), cx, cy + w * 0.02, w * (big ? 0.5 : 0.46), col, 'center', 900, null, SF);
-      } else if (big && w >= 70) {
-        const px = w * 0.27, py = h * 0.2, pw = w - px * 2, ph = h - py * 2, sz = w * 0.2;
-        for (const [a, b] of PIPS[rk]) { x.save(); x.translate(px + a * pw, py + b * ph); if (b > 0.5) x.rotate(Math.PI); A.txt(x, sym(su), 0, 0, sz, col, 'center', 900, null, SF); x.restore(); }
-      } else A.txt(x, sym(su), cx, cy, w * 0.5, col, 'center', 900, null, SF);
+      else A.drawSuit(x, su, w * 0.84, fs * 0.6, fs * 0.66, col);
+      const cx = w / 2;
+      if (rk >= 11) {   // figuras: recuadro con doble filete, letra grande en las dos mitades (como la baraja clásica) y corona
+        const fx = big ? w * 0.24 : w * 0.12, fy = big ? h * 0.14 : h * 0.34, fw = w - fx * 2, fh = big ? h * 0.72 : h * 0.6;
+        const g2 = x.createLinearGradient(0, fy, 0, fy + fh); g2.addColorStop(0, RED(c) ? '#fdf0f0' : '#eff1f7'); g2.addColorStop(1, RED(c) ? '#f6dede' : '#dfe3ee');
+        x.fillStyle = g2; A.rr(x, fx, fy, fw, fh, w * 0.04); x.fill();
+        x.strokeStyle = A.cardStyle.gold; x.lineWidth = Math.max(1, w * 0.02); x.stroke();
+        x.strokeStyle = col; x.lineWidth = Math.max(0.8, w * 0.012); A.rr(x, fx + w * 0.035, fy + w * 0.035, fw - w * 0.07, fh - w * 0.07, w * 0.03); x.stroke();
+        const letter = (yy, s2) => {
+          crown(x, cx, yy - s2 * 0.62, s2 * 0.62, rk === 11 ? col : A.cardStyle.gold, rk === 12);
+          if (rk === 11) { x.save(); x.globalAlpha = 0; x.restore(); }
+          A.txt(x, rankTxt, cx, yy, s2, col, 'center', 700, null, SF);
+          A.drawSuit(x, su, cx + s2 * 0.62, yy + s2 * 0.12, s2 * 0.38, col);
+        };
+        if (big) {
+          const s2 = Math.min(fw * 0.5, fh * 0.26);
+          x.save(); x.beginPath(); A.rr(x, fx, fy, fw, fh, w * 0.04); x.clip();
+          x.strokeStyle = 'rgba(176,141,58,.55)'; x.lineWidth = 1; x.beginPath(); x.moveTo(fx, fy + fh * 0.55); x.lineTo(fx + fw, fy + fh * 0.45); x.stroke();
+          letter(fy + fh * 0.3, s2); x.translate(w, fy * 2 + fh); x.rotate(Math.PI); x.translate(0, 0); letter(fy + fh * 0.3, s2); x.restore();
+        } else { const s2 = Math.min(fw * 0.62, fh * 0.48); letter(fy + fh * 0.62, s2); }
+      } else if (rk === 1) {   // as: un palo grande con un aro fino
+        const cy = h * (big ? 0.5 : 0.64), sz = w * (big ? 0.5 : 0.44);
+        if (big) { x.strokeStyle = RED(c) ? 'rgba(200,16,46,.25)' : 'rgba(21,23,28,.2)'; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, sz * 0.72, 0, 7); x.stroke(); }
+        A.drawSuit(x, su, cx, cy, sz, col);
+      } else if (big && w >= 70) {   // números: los palos en su sitio, los de abajo boca abajo
+        const px = w * 0.3, py = h * 0.17, pw = w - px * 2, ph = h - py * 2, sz = w * 0.19;
+        for (const [a, b] of PIPS[rk]) A.drawSuit(x, su, px + a * pw, py + b * ph, sz, col, b > 0.5 ? Math.PI : 0);
+      } else A.drawSuit(x, su, cx, h * 0.64, w * 0.44, col);
       return cv;
     }
-    function paintBack(w, h, c1, c2, em) {
+    function paintBack(w, h, c1, c2) {
       const dpr = A.dpr, cv = document.createElement('canvas'); cv.width = Math.ceil((w + 4) * dpr); cv.height = Math.ceil((h + 6) * dpr);
-      const x = cv.getContext('2d'); x.scale(dpr, dpr); x.translate(1, 1); const r = w * 0.09;
-      x.fillStyle = 'rgba(0,0,0,.28)'; A.rr(x, 0.5, 2.2, w, h, r); x.fill();
-      x.fillStyle = '#fff'; A.rr(x, 0, 0, w, h, r); x.fill();
-      const m = Math.max(2, w * 0.06); A.rr(x, m, m, w - m * 2, h - m * 2, r * 0.7);
+      const x = cv.getContext('2d'); x.scale(dpr, dpr); x.translate(1, 1); const r = w * 0.08;
+      x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = Math.max(2, w * 0.05); x.shadowOffsetY = Math.max(1, w * 0.02);
+      x.fillStyle = '#fbfaf6'; A.rr(x, 0, 0, w, h, r); x.fill(); x.restore();
+      x.strokeStyle = 'rgba(20,20,30,.22)'; x.lineWidth = 1; A.rr(x, 0, 0, w, h, r); x.stroke();
+      const m = Math.max(2.5, w * 0.07); A.rr(x, m, m, w - m * 2, h - m * 2, r * 0.6);
       const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); x.fillStyle = gr; x.fill();
-      x.save(); x.clip(); x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 1;
-      const st = Math.max(5, w * 0.14); for (let k = -h; k < w + h; k += st) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + h, h); x.stroke(); x.beginPath(); x.moveTo(k + h, 0); x.lineTo(k, h); x.stroke(); }
+      x.save(); x.clip();
+      // rejilla fina de rombos y un filete interior, como los reversos de las barajas de casino
+      x.strokeStyle = 'rgba(255,255,255,.14)'; x.lineWidth = 0.8;
+      const st = Math.max(4, w * 0.1); for (let k = -h; k < w + h; k += st) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + h, h); x.stroke(); x.beginPath(); x.moveTo(k + h, 0); x.lineTo(k, h); x.stroke(); }
       x.restore();
-      x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(w / 2, h / 2, w * 0.24, 0, 7); x.fill();
-      A.emoji(x, em, w / 2, h / 2, w * 0.3);
+      x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(0.8, w * 0.015); A.rr(x, m + w * 0.05, m + w * 0.05, w - (m + w * 0.05) * 2, h - (m + w * 0.05) * 2, r * 0.4); x.stroke();
+      // roseta central con los cuatro palos
+      const cx = w / 2, cy = h / 2, rr = w * 0.2;
+      x.fillStyle = 'rgba(255,255,255,.92)'; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(176,141,58,.9)'; x.lineWidth = Math.max(0.8, w * 0.018); x.beginPath(); x.arc(cx, cy, rr * 0.86, 0, 7); x.stroke();
+      const q = rr * 0.42; [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => A.drawSuit(x, i, cx + dx * q, cy + dy * q, rr * 0.5, i === 1 || i === 2 ? A.cardStyle.red : A.cardStyle.black));
       return cv;
     }
     function drawCard(g, ctx, c, up, x, y, o) {
       const s = g.s, k = (up ? card(c) % 52 : 'B') + '@' + Math.round(s.cw * 10);
       let cv = s.cache.get(k);
-      if (!cv) { cv = up ? paintFace(card(c), s.cw, s.ch) : paintBack(s.cw, s.ch, V.back ? V.back[0] : '#5f3dc4', V.back ? V.back[1] : '#3b1f8f', V.backEmoji || '🃏'); s.cache.set(k, cv); }
+      if (!cv) { cv = up ? paintFace(card(c), s.cw, s.ch) : paintBack(s.cw, s.ch, V.back ? V.back[0] : '#1f3a8a', V.back ? V.back[1] : '#0f1f4d'); s.cache.set(k, cv); }
       ctx.save();
       if (o && o.flip != null && o.flip < 1) { ctx.translate(x + s.cw / 2, 0); ctx.scale(Math.max(0.04, Math.abs(o.flip * 2 - 1)), 1); ctx.translate(-(x + s.cw / 2), 0); }
       if (o && o.alpha != null) ctx.globalAlpha = o.alpha;

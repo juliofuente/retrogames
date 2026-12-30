@@ -623,7 +623,7 @@
     const MODES = { easy: ['😊', 'Fácil', 'Easy'], normal: ['🙂', 'Normal', 'Normal'], hard: ['😈', 'Difícil', 'Hard'] };
     let MODE = A.get('mode_' + def.id, A.get('mode', 'normal')); if (!MODES[MODE]) MODE = 'normal';
     // gráficos pixelados: en todos los juegos salvo los educativos y los que digan pixel:false
-    const PIXOK = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && def.pixel !== false;
+    const PIXOK = !window.ARCADE_EDU && !/\/educativos\//.test(location.pathname) && def.pixel !== false && !A.cartas;   // los de cartas, con su dibujo propio
     if (!PIXOK) A.pixel = false;
     try { document.documentElement.classList.toggle('pix', A.pixel); } catch (e) { /* nada */ }
     let infinite = !A.playable && CANINF && A.get('inf_' + def.id, A.get('inf', false)) === true;
@@ -801,7 +801,7 @@
       show(`<div class="big">💥</div><h2>${T('Fin de la partida', 'Game over')}</h2>
         <div class="score">${g.score}</div>${rec ? `<div class="rec">🏆 ${T('¡Nuevo récord!', 'New record!')}</div>` : `<p class="sub">${T('Récord', 'Best')}: <b>${g.best}</b></p>`}
         ${hasLevels ? `<p class="sub">${T('Llegaste al', 'You reached')} ${lvl} <b>${g.level}</b></p>` : ''}
-        <div class="row"><button class="b pri" data-act="restart">🔄 ${hasLevels ? T('Reintentar', 'Retry') + ' ' + lvl + ' ' + g.level : T('Reintentar', 'Retry')}</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>`, 'bad');
+        <div class="row"><button class="b pri" data-act="restart">🔄 ${hasLevels ? T('Reintentar', 'Retry') + ' ' + lvl + ' ' + g.level : T('Reintentar', 'Retry')}</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>${adBox('panel')}`, 'bad'); adFill();
     };
     g.win = function (stars) {
       if (g.state !== 'play') return;
@@ -819,10 +819,10 @@
         A.set(KEY('done'), true);
         show(`<div class="big">🏆</div><h2>${T('¡Juego completado!', 'Game complete!')}</h2>${st}<div class="score">${g.score}</div>
           <p class="sub">${T('Has superado los ' + total + ' niveles.', 'You beat all ' + total + ' levels.')}</p>
-          <div class="row"><button class="b pri" data-act="play" data-lv="1">🔄 ${T('Otra vez', 'Play again')}</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>`, 'good');
+          <div class="row"><button class="b pri" data-act="play" data-lv="1">🔄 ${T('Otra vez', 'Play again')}</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>${adBox('panel')}`, 'good'); adFill();
       } else {
         show(`<div class="big">🎉</div><h2>${T('¡' + LV + ' ' + g.level + ' superado!', LV + ' ' + g.level + ' cleared!')}</h2>${st}<div class="score">${g.score}</div>
-          <div class="row"><button class="b pri" data-act="next">${LV} ${g.level + 1} ▶</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>`, 'good');
+          <div class="row"><button class="b pri" data-act="next">${LV} ${g.level + 1} ▶</button><button class="b" data-act="menu">☰ ${T('Menú', 'Menu')}</button></div>${adBox('panel')}`, 'good'); adFill();
       }
     };
 
@@ -897,6 +897,15 @@
     // botón 📱/📺: en 'seleccionable', y también cuando el modo TV viene forzado por la URL en un aparato que no es una tele
     const tvForced = () => TV && !(window.arcadeTVDetectado && window.arcadeTVDetectado());
     const modeBtn = () => A.config.modo === 'seleccionable' || (tvForced() && A.config.modo !== 'modotv') ? `<button class="b sm ghost" data-act="tvmode">${TV ? T('📱 Modo móvil', '📱 Mobile mode') : T('📺 Modo TV', '📺 TV mode')}</button>` : '';
+    /* ---------- huecos de anuncio (bloques fijos de AdSense; los configura index.php en window.ARCADE_ADS) ----------
+       Solo en la web: nunca en los vídeos, capturas, intersticial jugable, demo, TV ni en las apps. */
+    let adPanels = 0;
+    function adBox(where) {
+      const C = window.ARCADE_ADS; if (!C || !C.slots || !C.slots[where] || REC || SHOT || A.playable || TV || A.single || g.demoOn) return '';
+      if (where === 'panel' && (adPanels++ % Math.max(1, C.every || 3)) !== 0) return '';
+      return `<div class="adbox"><small>${T('Publicidad', 'Advertisement')}</small><ins class="adsbygoogle" style="display:block" data-ad-client="${C.client}" data-ad-slot="${C.slots[where]}" data-ad-format="horizontal" data-full-width-responsive="true"></ins></div>`;
+    }
+    function adFill() { if (!ov.querySelector('.adbox ins:not([data-adsbygoogle-status])')) return; ov.querySelectorAll('.adbox ins:not([data-adsbygoogle-status])').forEach(() => { try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { /* bloqueador */ } }); }
     function menu() {
       if (A.playable) { start(A.playLevel); return; }   // jugable: nunca el menú, siempre el nivel
       g.state = 'menu'; M.stop(); g.mp = null; g.demoOn = false; g.hud();
@@ -930,7 +939,8 @@
         <button class="b wide" data-act="demo">👀 ${T('Ver demo', 'Watch demo')}</button>
         ${players}${lv}
         <div class="row">${toggles()}${favBtn}</div>
-        <div class="row">${homeLink('b sm ghost', T('Todos los juegos', 'All games'))}${modeBtn()}${langBtn()}</div></div>`, 'menu');
+        <div class="row">${homeLink('b sm ghost', T('Todos los juegos', 'All games'))}${modeBtn()}${langBtn()}</div>${adBox('menu')}</div>`, 'menu');
+      adFill();
       const r = ov.querySelector('.lvr');
       if (r) r.addEventListener('input', () => { const go = ov.querySelector('.lvgo'); go.dataset.lv = r.value; go.textContent = '▶ ' + LV + ' ' + r.value; });
     }

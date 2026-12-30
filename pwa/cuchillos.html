@@ -10,11 +10,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="common.css?v=d5e6b5b8dc">
+<link rel="stylesheet" href="common.css?v=fb80d82bf7">
 </head>
 <body class="game">
 <script src="config.js?v=84fed7f189"></script>
-<script src="common.js?v=c283a6d9f2"></script>
+<script src="common.js?v=42d10371b3"></script>
 <script>
 (function () {
   const { rand, ri, clamp, pick } = Arcade;
@@ -33,9 +33,9 @@
     s.spin = clamp(1.6 + L * 0.06, 1.6, 3.6) * (Math.random() < 0.5 ? -1 : 1); s.pat = L < 4 ? 0 : ri(0, L < 10 ? 1 : 2); s.pt = 0;
     s.logHp = 1; s.bounce = 0; s.shake = 0;
   }
-  function spinNow(s, pt = s.pt) {
-    if (s.pat === 1) return s.spin * (Math.sin(pt * 0.9) > -0.3 ? 1 : -0.8);
-    if (s.pat === 2) return s.spin * (0.35 + 1.1 * Math.abs(Math.sin(pt * 0.7)));
+  function spinNow(s) {
+    if (s.pat === 1) return s.spin * (Math.sin(s.pt * 0.9) > -0.3 ? 1 : -0.8);
+    if (s.pat === 2) return s.spin * (0.35 + 1.1 * Math.abs(Math.sin(s.pt * 0.7)));
     return s.spin;
   }
   function hitAngle(s) { return ((Math.PI / 2 - s.rot) % TAU + TAU) % TAU; }   // ángulo (en el tronco) del punto de abajo
@@ -71,28 +71,12 @@
     help: 'Toca para lanzar un cuchillo al tronco que gira. Se queda clavado donde cae. Si da contra otro cuchillo, pierdes una vida. Lanza todos los cuchillos para romper el tronco. Las manzanas 🍎 del tronco dan puntos extra. En los niveles altos gira más rápido y cambia de sentido, y cada 5 niveles hay un tronco jefe.',
     lives: 3, levels: 0, cap: 20,
     /*SC*/ demo(g) {
-      const s = g.s; if (!s.stuck || s.fly || s.dead || s.clear || s.thrown >= s.need) { if (s) s.dT = null; return { wait: 0.05 }; }
-      // juega bien: simula el giro del tronco (con sus cambios de velocidad y de sentido) y lanza en el primer momento
-      // en que el cuchillo caerá en el centro de un hueco libre; si puede, se lleva una manzana. Con ritmo humano.
-      if (s.dT == null) {
-        const tf = (s.ky - (s.cy + s.R)) / 2600, h = 1 / 120, nf = Math.round(tf / h), H = 2.6;
-        const clear = (a) => (s.stuck.length ? Math.min(...s.stuck.map((k) => angDist(k.a, a))) : 9);
-        let bestC = 0; for (let i = 0; i < 144; i++) bestC = Math.max(bestC, clear(i / 144 * TAU));
-        const need = Math.max(GAP * 1.25, Math.min(bestC * 0.8, 0.9));
-        const rots = []; let rot = s.rot, pt = s.pt; for (let t = 0; t <= H + tf + h; t += h) { rots.push(rot); rot += spinNow(s, pt) * h; pt += h; }
-        const first = Math.round(rand(0.28, 0.55) / h); let pickT = null;
-        for (let i = first; i * h <= H; i++) {
-          const a = ((Math.PI / 2 - rots[i + nf]) % TAU + TAU) % TAU, c = clear(a);
-          if (c >= GAP * 1.7 && s.apples.some((x) => angDist(x.a, a) < 0.14)) { pickT = i * h; break; }   // manzana sin riesgo
-          if (c >= need) { pickT = i * h; break; }
-        }
-        if (pickT == null) for (let i = first; i * h <= H; i++) { const a = ((Math.PI / 2 - rots[i + nf]) % TAU + TAU) % TAU; if (clear(a) >= GAP * 1.08) { pickT = i * h; break; } }   // tronco muy lleno: vale cualquier hueco
-        if (pickT == null) return { wait: 0.05 };
-        s.dT = s.pt + pickT;
-      }
-      if (s.pt + 1e-6 < s.dT) return { wait: 0.01 };
-      s.dT = null;
-      return { key: ' ', dur: 0.02, after: 0.05, say: s.thrown ? null : T('Lanza cuando el hueco de abajo esté libre', 'Throw when the gap at the bottom is clear') };
+      const s = g.s; if (!s.stuck || s.fly || s.dead || s.clear) return { wait: 0.05 };
+      // apunta al centro del hueco más grande: así siempre caben todos
+      const tf = (s.ky - (s.cy + s.R)) / 2600, w = spinNow(s), a = ((Math.PI / 2 - (s.rot + w * (tf + 0.02))) % TAU + TAU) % TAU;
+      let best = 0, bv = -1; for (let i = 0; i < 72; i++) { const c = i / 72 * TAU, v = s.stuck.length ? Math.min(...s.stuck.map((k) => angDist(k.a, c))) : 9; if (v > bv) { bv = v; best = c; } }
+      if (angDist(a, best) < 0.06 || (bv > 1.2 && s.stuck.every((k) => angDist(k.a, a) > 0.5))) return { key: ' ', dur: 0.02, after: 0.12, say: s.thrown ? null : T('Lanza cuando el hueco de abajo esté libre', 'Throw when the gap at the bottom is clear') };
+      return { wait: 0.03 };
     },
     setup(g) { g.s = { fly: null, dead: false, clear: 0 }; geo(g); newLog(g); },
     layout(g) { if (g.s.stuck) geo(g); },

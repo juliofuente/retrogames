@@ -1,0 +1,488 @@
+[
+{
+"id": "lataamericana",
+"key": "americancanister",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: every card in view.",
+"slug_en": "american-canister",
+"solvable": false
+},
+{
+"id": "atenea",
+"key": "athena",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "athena",
+"solvable": true
+},
+{
+"id": "loscuarentagrandes",
+"key": "bigforty",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: all in suit.",
+"slug_en": "big-forty",
+"solvable": true
+},
+{
+"id": "callejonessinsalida",
+"key": "blindalleys",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "blind-alleys",
+"solvable": true
+},
+{
+"id": "brigada",
+"key": "brigade",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual y todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: suits do not matter and every card in view.",
+"slug_en": "brigade",
+"solvable": false
+},
+{
+"id": "lalata",
+"key": "canister",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual y todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: suits do not matter and every card in view.",
+"slug_en": "canister",
+"solvable": false
+},
+{
+"id": "casim",
+"key": "cassim",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todo del mismo palo.",
+"desc_en": "From the classic solitaires family: all in suit.",
+"slug_en": "cassim",
+"solvable": false
+},
+{
+"id": "ventiladordetecho",
+"key": "ceilingfan",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: 18 montones y todas las cartas a la vista.",
+"desc_en": "From the the Fans family: 18 piles and every card in view.",
+"slug_en": "ceiling-fan",
+"solvable": false
+},
+{
+"id": "porcelana",
+"key": "chinaman",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "chinaman",
+"solvable": false
+},
+{
+"id": "ciudadela",
+"key": "citadel",
+"cat": "soli-castillo",
+"desc_es": "De la familia de el Castillo asediado: el palo da igual y todas las cartas a la vista.",
+"desc_en": "From the Beleaguered Castle family: suits do not matter and every card in view.",
+"slug_en": "citadel",
+"solvable": false
+},
+{
+"id": "coyotesol",
+"key": "coyote",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: con reserva y todo del mismo palo.",
+"desc_en": "From the Canfield family: with a reserve and all in suit.",
+"slug_en": "coyote",
+"solvable": false
+},
+{
+"id": "abanicodeldiablo",
+"key": "demonfan",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: sin huecos nuevos y 18 montones.",
+"desc_en": "From the the Fans family: no refilling gaps and 18 piles.",
+"slug_en": "demon-fan",
+"solvable": false
+},
+{
+"id": "dnieper",
+"key": "dnieper",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: mueve montones desordenados y el mazo reparte en la mesa.",
+"desc_en": "From the classic solitaires family: move unordered piles and the stock deals to the table.",
+"slug_en": "dnieper",
+"solvable": true
+},
+{
+"id": "celdaefimera",
+"key": "ephemeralfreecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "ephemeral-freecell",
+"solvable": true
+},
+{
+"id": "golfalacarrera",
+"key": "golfrush",
+"cat": "soli-golf",
+"desc_es": "De la familia de el Golf: cualquier carta vale y sin huecos nuevos.",
+"desc_en": "From the Golf family: any card goes and no refilling gaps.",
+"slug_en": "golf-rush",
+"solvable": false
+},
+{
+"id": "comocorren",
+"key": "howtheyrun",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos celdas y mueve montones desordenados.",
+"desc_en": "From the FreeCell family: two cells and move unordered piles.",
+"slug_en": "how-they-run",
+"solvable": true
+},
+{
+"id": "cartalibrealreves",
+"key": "invertedfreecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "inverted-freecell",
+"solvable": false
+},
+{
+"id": "celdadelrey",
+"key": "kingcell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas y el palo da igual.",
+"desc_en": "From the FreeCell family: four cells and suits do not matter.",
+"slug_en": "kingcell",
+"solvable": true
+},
+{
+"id": "pequenogigante",
+"key": "littlegiant",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el mazo reparte en la mesa.",
+"desc_en": "From the classic solitaires family: the stock deals to the table.",
+"slug_en": "little-giant",
+"solvable": false
+},
+{
+"id": "pequenamilligan",
+"key": "littlemilligan",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de la Gitana: el mazo reparte en la mesa.",
+"desc_en": "From the Gypsy family: the stock deals to the table.",
+"slug_en": "little-milligan",
+"solvable": false
+},
+{
+"id": "trececonmassuerte",
+"key": "luckierthirteen",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: 13 montones y todas las cartas a la vista.",
+"desc_en": "From the FreeCell family: 13 piles and every card in view.",
+"slug_en": "luckier-thirteen",
+"solvable": true
+},
+{
+"id": "abanicodelasuerte",
+"key": "luckyfan",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: dos celdas y todo del mismo palo.",
+"desc_en": "From the the Fans family: two cells and all in suit.",
+"slug_en": "lucky-fan",
+"solvable": true
+},
+{
+"id": "montonesdelasuerte",
+"key": "luckypiles",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual y 13 montones.",
+"desc_en": "From the classic solitaires family: suits do not matter and 13 piles.",
+"slug_en": "lucky-piles",
+"solvable": true
+},
+{
+"id": "islademan",
+"key": "manx",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: una celda y el mazo reparte en la mesa.",
+"desc_en": "From the classic solitaires family: one cell and the stock deals to the table.",
+"slug_en": "manx",
+"solvable": true
+},
+{
+"id": "marta",
+"key": "martha",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: every card in view.",
+"slug_en": "martha",
+"solvable": true
+},
+{
+"id": "treboldemedianoche",
+"key": "midnightclover",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: todo del mismo palo y 16 montones.",
+"desc_en": "From the the Fans family: all in suit and 16 piles.",
+"slug_en": "midnight-clover",
+"solvable": true
+},
+{
+"id": "morehead",
+"key": "morehead",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: every card in view.",
+"slug_en": "morehead",
+"solvable": true
+},
+{
+"id": "lamusa",
+"key": "muse",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: siete celdas.",
+"desc_en": "From the FreeCell family: seven cells.",
+"slug_en": "muse",
+"solvable": true
+},
+{
+"id": "preferencia",
+"key": "preference",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todo del mismo palo.",
+"desc_en": "From the classic solitaires family: all in suit.",
+"slug_en": "preference",
+"solvable": true
+},
+{
+"id": "calleprivada",
+"key": "privatelane",
+"cat": "soli-castillo",
+"desc_es": "De la familia de el Castillo asediado: dos celdas y el palo da igual.",
+"desc_en": "From the Beleaguered Castle family: two cells and suits do not matter.",
+"slug_en": "private-lane",
+"solvable": false
+},
+{
+"id": "reinavictoria",
+"key": "queenvictoria",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: every card in view.",
+"slug_en": "queen-victoria",
+"solvable": false
+},
+{
+"id": "celdarusa",
+"key": "russiancell",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: dos celdas y mueve montones desordenados.",
+"desc_en": "From the Yukon family: two cells and move unordered piles.",
+"slug_en": "russian-cell",
+"solvable": true
+},
+{
+"id": "cabezadeescorpion",
+"key": "scorpionhead",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Escorpión: cuatro celdas y mueve montones desordenados.",
+"desc_en": "From the Scorpion family: four cells and move unordered piles.",
+"slug_en": "scorpion-head",
+"solvable": true
+},
+{
+"id": "torresdelmar",
+"key": "seatowers",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas y todo del mismo palo.",
+"desc_en": "From the FreeCell family: four cells and all in suit.",
+"slug_en": "sea-towers",
+"solvable": true
+},
+{
+"id": "sebastopol",
+"key": "sevastopol",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: mueve montones desordenados y el mazo reparte en la mesa.",
+"desc_en": "From the classic solitaires family: move unordered piles and the stock deals to the table.",
+"slug_en": "sevastopol",
+"solvable": true
+},
+{
+"id": "sieteporcuatro",
+"key": "sevenbyfour",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "seven-by-four",
+"solvable": false
+},
+{
+"id": "simondice",
+"key": "simonsays",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: escaleras del mismo palo y dos celdas.",
+"desc_en": "From the FreeCell family: same-suit runs and two cells.",
+"slug_en": "simon-says",
+"solvable": false
+},
+{
+"id": "soloalaizquierda",
+"key": "singleleft",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: un clásico de paciencia.",
+"desc_en": "From the classic solitaires family: a patience classic.",
+"slug_en": "single-left",
+"solvable": false
+},
+{
+"id": "aranike",
+"key": "spidike",
+"cat": "soli-arana",
+"desc_es": "De la familia de la Araña: el mazo reparte en la mesa y el palo da igual.",
+"desc_en": "From the Spider family: the stock deals to the table and suits do not matter.",
+"slug_en": "spidike",
+"solvable": false
+},
+{
+"id": "superretodeceldas",
+"key": "superchallengefreecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "super-challenge-freecell",
+"solvable": false
+},
+{
+"id": "diezporuno",
+"key": "tenbyone",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: una celda.",
+"desc_en": "From the FreeCell family: one cell.",
+"slug_en": "ten-by-one",
+"solvable": true
+},
+{
+"id": "treintaynueveescalones",
+"key": "thirtyninesteps",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todo del mismo palo y 13 montones.",
+"desc_en": "From the classic solitaires family: all in suit and 13 piles.",
+"slug_en": "thirty-nine-steps",
+"solvable": true
+},
+{
+"id": "treintayseis",
+"key": "thirtysix",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "thirty-six",
+"solvable": false
+},
+{
+"id": "tresratonesciegos",
+"key": "threeblindmice",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Escorpión: mueve montones desordenados y todo del mismo palo.",
+"desc_en": "From the Scorpion family: move unordered piles and all in suit.",
+"slug_en": "three-blind-mice",
+"solvable": true
+},
+{
+"id": "tresceldas",
+"key": "threecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: tres celdas.",
+"desc_en": "From the FreeCell family: three cells.",
+"slug_en": "three-cell",
+"solvable": false
+},
+{
+"id": "tresbarajadasyunrobo",
+"key": "threeshufflesandadraw",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: todo del mismo palo y sin huecos nuevos.",
+"desc_en": "From the the Fans family: all in suit and no refilling gaps.",
+"slug_en": "three-shuffles-and-a-draw",
+"solvable": false
+},
+{
+"id": "trigonoizquierdo",
+"key": "trigonleft",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: todo del mismo palo.",
+"desc_en": "From the classic Klondike family: all in suit.",
+"slug_en": "trigon-left",
+"solvable": true
+},
+{
+"id": "esmoquin",
+"key": "tuxedo",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: siete celdas y todo del mismo palo.",
+"desc_en": "From the FreeCell family: seven cells and all in suit.",
+"slug_en": "tuxedo",
+"solvable": true
+},
+{
+"id": "dosceldas",
+"key": "twocell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos celdas.",
+"desc_en": "From the FreeCell family: two cells.",
+"slug_en": "two-cell",
+"solvable": true
+},
+{
+"id": "elvinedo",
+"key": "vineyard",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todas las cartas a la vista.",
+"desc_en": "From the classic solitaires family: every card in view.",
+"slug_en": "vineyard",
+"solvable": true
+},
+{
+"id": "labodega",
+"key": "winery",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos celdas.",
+"desc_en": "From the FreeCell family: two cells.",
+"slug_en": "winery",
+"solvable": true
+},
+{
+"id": "bahiadeyakutat",
+"key": "yakutatbay",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: mueve montones desordenados y todas las cartas a la vista.",
+"desc_en": "From the Yukon family: move unordered piles and every card in view.",
+"slug_en": "yakutat-bay",
+"solvable": true
+},
+{
+"id": "yukonconceldas",
+"key": "yukoncells",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: dos celdas y mueve montones desordenados.",
+"desc_en": "From the Yukon family: two cells and move unordered piles.",
+"slug_en": "yukon-cells",
+"solvable": true
+},
+{
+"id": "plagadelyukon",
+"key": "yukonicplague",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: mueve montones desordenados y con reserva.",
+"desc_en": "From the Yukon family: move unordered piles and with a reserve.",
+"slug_en": "yukonic-plague",
+"solvable": false
+}
+]

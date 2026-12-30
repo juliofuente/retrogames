@@ -1,0 +1,72 @@
+{
+    "type": "playable",
+    "game": "golfalacarrera",
+    "emoji": "⛳",
+    "levels": 80,
+    "level": 1,
+    "url": {
+        "es": "https://juegosboom.com/golfalacarrera",
+        "en": "https://juegosboom.com/golfalacarrera/en"
+    },
+    "play": {
+        "es": "https://juegosboom.com/golfalacarrera/es?playable=1",
+        "en": "https://juegosboom.com/golfalacarrera/en?playable=1"
+    },
+    "delay": 3,
+    "every_hours": 12,
+    "closed_hours": 24,
+    "hint_seconds": 7,
+    "colors": {
+        "bg1": "#5c3d1e",
+        "bg2": "#2a1a0c",
+        "accent": "#f783ac",
+        "cta": "#ffd43b",
+        "ctaText": "#2b1a0e"
+    },
+    "texts": {
+        "es": {
+            "brand": "⛳ Golf a la carrera",
+            "loading": "Cargando el juego…",
+            "hint": "👉 Lleva todas las cartas de la mesa a la base: vale una carta de un número más o uno menos que la de arriba…",
+            "cta": "Juega los 80 niveles gratis ▶",
+            "later": "Seguir leyendo",
+            "winTitle": "¡Nivel superado!",
+            "winSub": "¿Te ha gustado? Te quedan {n} niveles más esperándote.",
+            "winSubEnd": "¿Te ha gustado? Hay muchos más juegos gratis.",
+            "overTitle": "¡Casi!",
+            "recordTitle": "¡Buena partida!",
+            "overSub": "¿Lo intentas otra vez o juegas al juego entero?",
+            "overSubScore": "Has hecho {n} puntos. ¿Superas tu récord en el juego completo?",
+            "again": "🔄 Otra vez",
+            "mini": "Golf a la carrera",
+            "miniPaused": "⏸ En pausa · ¡sigue jugando!",
+            "miniEnd": "¡Juega al juego entero!",
+            "bar": "⛳ ¿Superas un nivel de Golf a la carrera?",
+            "barCta": "Jugar",
+            "close": "Cerrar",
+            "expand": "Ampliar"
+        },
+        "en": {
+            "brand": "⛳ Golf Rush",
+            "loading": "Loading the game…",
+            "hint": "👉 Move every card on the table to the foundation: a card can go there if it is one rank higher or lower than…",
+            "cta": "Play all 80 levels free ▶",
+            "later": "Keep reading",
+            "winTitle": "Level cleared!",
+            "winSub": "Did you like it? {n} more levels are waiting for you.",
+            "winSubEnd": "Did you like it? There are plenty more free games.",
+            "overTitle": "So close!",
+            "recordTitle": "Nice game!",
+            "overSub": "Try again, or play the full game?",
+            "overSubScore": "You scored {n} points. Can you beat it in the full game?",
+            "again": "🔄 Again",
+            "mini": "Golf Rush",
+            "miniPaused": "⏸ Paused · keep playing!",
+            "miniEnd": "Play the full game!",
+            "bar": "⛳ Can you clear a level of Golf Rush?",
+            "barCta": "Play",
+            "close": "Close",
+            "expand": "Expand"
+        }
+    }
+}

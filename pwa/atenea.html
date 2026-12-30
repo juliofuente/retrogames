@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Atenea · Arcade Perdido</title>
+<meta name="theme-color" content="#2a1a0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="common.css?v=fb80d82bf7">
+</head>
+<body class="game">
+<script src="config.js?v=84fed7f189"></script>
+<script src="common.js?v=42d10371b3"></script>
+<script src="cartas.js?v=ed3be8f10c"></script>
+<script>
+// @cartas
+// Generado desde solitaire.db (athena) con herramientas/solitarios_db.py
+(function () {
+  const P = Arcade.paciencia;
+  const V = {
+    solvable: true, solveBudget: 3000,
+    found: {"base": 1, "step": 1, "suit": "suit"},
+    tab: {"build": "alt", "move": "seq", "empty": "K"},
+    stock: { to: "waste", n: 3, redeals: Infinity },
+    piles: () => P.mk([["stock", 1], ["waste", 1], ["found", 4], ["tab", 7]]),
+    deal: (st, D, deck) => P.dealStd(st, D, deck, {"ds": ["DDDU", "DDDU", "DDDU", "DDDU", "DDDU", "DDDU", "DDDU"]}),
+    place: (g, s, D, y0) => P.autoPlace(g, s, D, y0, {}),
+    status: P.autoStatus,
+    felt: ["#5c3d1e", "#2a1a0c"], back: ["#1f3a8a", "#0f1f4d"],
+  };
+  Arcade.game({
+    ...P(V),
+    /*THEME*/ home: 'indexsolitarios.html', tag: "Un clásico de paciencia", deco: ["🃏", "🦉", "♠️", "♥️", "♦️", "♣️"], font: 'serif', bg: ["#5c3d1e", "#2a1a0c"],
+    music: { mode: 'dorian', bpm: 72, wave: 'sine', style: 'chill', root: 54 }, voice: { wave: 'sine', mul: 1.2, echo: 0.4 },
+    /*EN*/ en: { title: "Athena", tag: "A patience classic", help: "Build the <b>4 foundations</b> from A up to K, one per suit. On the table, a card goes on another one one rank <b>higher</b> of the <b>opposite colour</b>. You can move cards that are already in order together. An empty column only takes a <b>K</b>. Tap the stock to draw cards three at a time; when it runs out you can turn it over as often as you like. <b>Tap</b> a card and it goes to the best place, or <b>drag</b> it. 💡 gives a hint and ↩️ undoes.", tvHelp: 'D-pad to a card · OK moves it.', dict: { 'Celdas libres: ': 'Free cells: ', 'Reserva: ': 'Reserve: ', 'Mazo: ': 'Stock: ', 'En la mesa: ': 'On the table: ', 'Base: ': 'Base: ' } },
+    /*TV*/ tvHelp: 'Cruceta hasta una carta · OK la mueve.',
+    id: 'atenea', title: "Atenea", emoji: '🦉', color: '#63e6be', origin: "Athena",
+    help: "Completa las <b>4 bases</b> del A a la K, una por palo. En la mesa, una carta va sobre otra de <b>un número más</b> y de <b>color contrario</b>. Puedes mover juntas las cartas que ya están en orden. Una columna vacía solo admite una <b>K</b>. Toca el mazo para sacar cartas de tres en tres; cuando se acaba, le das la vuelta las veces que quieras. <b>Toca</b> una carta y va sola a su mejor sitio, o <b>arrástrala</b>. 💡 te da una pista y ↩️ deshace.",
+    lives: 0, levels: 0, cap: 20,
+  });
+})();
+</script>
+</body>
+</html>
