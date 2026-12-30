@@ -5,7 +5,7 @@
   const P = Arcade.paciencia;
   const V = {
     tab: { build: 'none', move: 'one', empty: 'none', autoFill: 'stock' }, onStock() {}, canStock: () => false, autoSafe: false, autoFinish: false, planHint: true, demoBudget: 3000, solvable: true, solveTries: 6, solveBudget: 3000,
-    pair: (a, b) => { const R = Arcade.cartas.R, S = Arcade.cartas.S; return R(a) + R(b) === 10 || (R(a) >= 10 && R(a) === R(b)); },
+    pair: (a, b) => { const R = Arcade.cartas.R, S = Arcade.cartas.S; return R(a) + R(b) === 10 || (R(a) >= 10 && R(a) === R(b)); }, pairSay: (cs, n) => Arcade.T("{n} hacen pareja: tócalos y se van.".replace('{n}', n), "{n} make a pair: tap them and they go.".replace('{n}', n)),
     piles: () => P.mk([['stock', 1], ['tab', 13, { fan: 'none' }], ['disc', 1, { hide: true }]]),
     deal(st, D, deck) { const t = P.of(D, 'tab'); let k = 0; t.forEach((i) => st.p[i].push(deck[k++])); const sk = P.of(D, 'stock')[0]; while (k < deck.length) st.p[sk].push(P.down(deck[k++])); },
     won: (st, D) => st.p[P.of(D, 'disc')[0]].length >= 52,

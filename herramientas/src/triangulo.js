@@ -5,7 +5,7 @@
   const P = Arcade.paciencia;
   const V = {
     stock: { to: 'waste', n: 1, redeals: 1 }, autoSafe: false, autoFinish: false, planHint: true, demoBudget: 3000, solvable: true, solveTries: 6, solveBudget: 3000,
-    pair: (a, b) => { const R = Arcade.cartas.R, S = Arcade.cartas.S; return R(a) + R(b) === 13; }, single: (c) => { const R = Arcade.cartas.R; return R(c) === 13; },
+    pair: (a, b) => { const R = Arcade.cartas.R, S = Arcade.cartas.S; return R(a) + R(b) === 13; }, pairSay: (cs, n) => Arcade.T("{n} suman 13: tócalos y se van.".replace('{n}', n), "{n} add up to 13: tap them and they go.".replace('{n}', n)), singleSay: () => Arcade.T("La K vale 13 ella sola: tócala y se va.", "A K is worth 13 by itself: tap it and it goes."), single: (c) => { const R = Arcade.cartas.R; return R(c) === 13; },
     piles: () => {
         const L = [], N = 7, INV = true, at = {};
         for (let r = 0; r < N; r++) for (let c = 0; c < (INV ? N - r : r + 1); c++) { at[r + ',' + c] = L.length; L.push({ k: 'grid', r, c }); }

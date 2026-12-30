@@ -25,6 +25,27 @@ RULES = {
     'suit11': ("S(a) === S(b) && R(a) + R(b) === 11", "R(c) > 10", 'quitando <b>parejas del mismo palo que sumen 11</b> (A vale 1); las <b>figuras</b> se van solas', 'by removing <b>same-suit pairs that add up to 11</b> (A is 1); <b>face cards</b> go by themselves'),
 }
 
+# grupos de 3 o más cartas: código JS de group(cs) → true | 'part' | false (cs = cartas elegidas, R = número)
+GROUPS = {
+    'once3': ("const r = cs.map(R); if (r.every((x) => x > 10)) return new Set(r).size === r.length ? (r.length === 3 || 'part') : false; if (r.some((x) => x > 10)) return false; const t = r.reduce((a, x) => a + x, 0); return cs.length <= 2 && t < 11 ? 'part' : t === 11 && cs.length === 2;",
+              'quitando <b>parejas que sumen 11</b> (A vale 1) o un <b>trío J, Q y K</b>', 'by removing <b>pairs that add up to 11</b> (A is 1) or a <b>J, Q and K trio</b>'),
+    'quince': ("const r = cs.map(R); if (r.every((x) => x >= 10)) return r.every((x) => x === r[0]) ? (r.length === 4 || 'part') : false; if (r.some((x) => x >= 10)) return false; const t = r.reduce((a, x) => a + x, 0); return t === 15 ? true : t < 15 ? 'part' : false;",
+               'quitando <b>grupos de cartas que sumen 15</b> (A vale 1, del 2 al 9 su número) o <b>cuatro iguales</b> de dieces, J, Q o K', 'by removing <b>sets of cards that add up to 15</b> (A is 1, 2 to 9 their number) or <b>four of a kind</b> of tens, Js, Qs or Ks'),
+    'dieciocho': ("const r = cs.map(R), f = r.filter((x) => x > 10).length; if (f > 1) return false; const t = r.filter((x) => x <= 10).reduce((a, x) => a + x, 0); if (t > 18) return false; return cs.length === 4 ? f === 1 && t === 18 : 'part';",
+                  'quitando <b>grupos de cuatro cartas</b>: una <b>figura</b> (J, Q o K) y tres cartas que <b>sumen 18</b> (A vale 1)', 'by removing <b>sets of four cards</b>: one <b>face card</b> (J, Q or K) and three cards that <b>add up to 18</b> (A is 1)'),
+}
+SAYS = {
+    'sum13': ('{n} suman 13: tócalos y se van.', '{n} add up to 13: tap them and they go.'), 'sum11': ('{n} suman 11: tócalos y se van.', '{n} add up to 11: tap them and they go.'),
+    'sum14': ('{n} suman 14: tócalos y se van.', '{n} add up to 14: tap them and they go.'), 'sum10': ('{n} hacen pareja: tócalos y se van.', '{n} make a pair: tap them and they go.'),
+    'sum9': ('{n} hacen pareja: tócalos y se van.', '{n} make a pair: tap them and they go.'), 'same': ('{n} son iguales: tócalos y se van.', '{n} match: tap them and they go.'),
+    'next': ('{n} van seguidos: tócalos y se van.', '{n} are consecutive: tap them and they go.'), 'suit11': ('{n} son del mismo palo y suman 11: tócalos.', '{n} share a suit and add up to 11: tap them.'),
+    'gordon': ('{n} hacen pareja: tócalos y se van.', '{n} make a pair: tap them and they go.'),
+    'once3': ('{n} hacen grupo: tócalos y se van.', '{n} make a set: tap them and they go.'), 'quince': ('{n} hacen grupo: tócalos uno a uno y se van.', '{n} make a set: tap them one by one and they go.'),
+    'dieciocho': ('{n} hacen grupo: tócalos uno a uno y se van.', '{n} make a set: tap them one by one and they go.'),
+}
+RULES['gordon'] = ("R(a) + R(b) === 11 || (R(a) > 10 && R(a) === R(b))", None, 'quitando <b>parejas que sumen 11</b> (A vale 1) o <b>dos figuras iguales</b> (J-J, Q-Q o K-K)', 'by removing <b>pairs that add up to 11</b> (A is 1) or <b>two matching face cards</b> (J-J, Q-Q or K-K)')
+for k, (code, es_, en_) in GROUPS.items(): RULES[k] = (None, None, es_, en_)
+
 GAMES = [
     # id, título es, título en, emoji, origen, tipo, regla, opciones
     ('piramideoscura', 'Pirámide oscura', 'Dark Pyramid', '🌑', 'Dark Pyramid', 'piramide', 'sum13', {'rows': 7, 'down': True, 'draw': 1, 'redeals': 2}),
@@ -45,6 +66,11 @@ GAMES = [
     ('parejaspacientes', 'Parejas pacientes', 'Patient Pairs', '🧘', 'Patient Pairs', 'columnas', 'same', {'cols': 13}),
     ('isabel', 'Isabel', 'Isabel', '👑', 'Isabel', 'columnas', 'same', {'cols': 13, 'down': True}),
     ('diezfuera', 'Diez fuera', 'Tens Out', '🎳', 'Tens Out', 'columnas', 'sum10', {'cols': 12}),
+    ('onces', 'Onces', 'Elevens', '🎯', 'Elevens', 'rejilla', 'once3', {'n': 9}),
+    ('quinces', 'Quinces', 'Fifteens', '🧮', 'Fifteens', 'rejilla', 'quince', {'n': 16}),
+    ('eldeseo', 'El deseo', 'The Wish', '🌠', 'The Wish', 'columnas', 'same', {'cols': 8, 'short': True}),
+    ('danzaescocesa', 'Danza escocesa', 'Gay Gordons', '🏴', 'Gay Gordons', 'columnas', 'gordon', {'cols': 10}),
+    ('catorcedoble', 'Catorce doble', 'Double Fourteens', '🎱', 'Double Fourteens', 'columnas', 'sum14', {'cols': 13, 'decks': 2}),
 ]
 FELT = [('#c27c0e', '#4a2a03'), ('#0b7285', '#06323a'), ('#862e9c', '#3a0f47'), ('#2b8a3e', '#0b3d1a'), ('#a61e4d', '#4a0b22'), ('#364fc7', '#141e55')]
 BACK = [('#d9480f', '#7a2304'), ('#1f3a8a', '#0f1f4d'), ('#1b5e3a', '#0b2e1c'), ('#5f3dc4', '#2b1873')]
@@ -56,7 +82,13 @@ def build(g):
     pr, sg, r_es, r_en = RULES[rule]
     h = int(hashlib.md5(gid.encode()).hexdigest(), 16); felt, back, acc = FELT[h % len(FELT)], BACK[(h >> 3) % len(BACK)], ACC[(h >> 6) % len(ACC)]
     decks = o.get('decks', 1); tot = 52 * decks
-    pair = f"pair: (a, b) => {{ const R = Arcade.cartas.R, S = Arcade.cartas.S; return {pr}; }},"
+    if rule in GROUPS:
+        pair = f"group: (cs) => {{ const R = Arcade.cartas.R; {GROUPS[rule][0]} }}, groupMax: {5 if rule == 'quince' else 4},\n    pair(a, b) {{ return this.group([a, b]) === true; }},"
+    else:
+        pair = f"pair: (a, b) => {{ const R = Arcade.cartas.R, S = Arcade.cartas.S; return {pr}; }},"
+    say_es, say_en = SAYS[rule]
+    pair += f" pairSay: (cs, n) => Arcade.T({js(say_es)}.replace('{{n}}', n), {js(say_en)}.replace('{{n}}', n)),"
+    if sg: pair += " singleSay: () => Arcade.T(" + (js('La K vale 13 ella sola: tócala y se va.') + ', ' + js('A K is worth 13 by itself: tap it and it goes.') if rule == 'sum13' else js('Las figuras se van solas: tócala.') + ', ' + js('Face cards go by themselves: tap it.')) + "),"
     single = f" single: (c) => {{ const R = Arcade.cartas.R; return {sg}; }}," if sg else ''
     es, en = [], []
     if kind == 'piramide':
@@ -118,24 +150,28 @@ def build(g):
         status = "status: (st, D) => Arcade.T('Mazo: ', 'Stock: ') + st.p[P.of(D, 'stock')[0]].length,"
         goal_es = f'🎯 Objetivo: quedarte sin cartas {r_es}. Toca una carta y luego su pareja; los huecos se rellenan solos con el mazo.'
         goal_en = f'🎯 Goal: run out of cards {r_en}. Tap a card and then its partner; gaps refill themselves from the stock.'
-        tag_es, tag_en = {'sum13': ('Parejas que suman 13', 'Pairs that add up to 13'), 'same': ('Parejas iguales', 'Matching pairs'), 'sum10': ('Parejas que suman 10', 'Pairs that add up to 10'), 'sum9': ('Parejas que suman 9', 'Pairs that add up to 9'), 'suit11': ('Once del mismo palo', 'Eleven in one suit')}[rule]
+        tag_es, tag_en = {'sum13': ('Parejas que suman 13', 'Pairs that add up to 13'), 'same': ('Parejas iguales', 'Matching pairs'), 'sum10': ('Parejas que suman 10', 'Pairs that add up to 10'), 'sum9': ('Parejas que suman 9', 'Pairs that add up to 9'), 'suit11': ('Once del mismo palo', 'Eleven in one suit'), 'once3': ('Onces y tríos de figuras', 'Elevens and face-card trios'), 'quince': ('Grupos que suman 15', 'Sets that add up to 15'), 'dieciocho': ('Una figura y 18', 'A face card and 18')}[rule]
         tag_es += f' con {n} cartas'; tag_en += f' with {n} cards'
     else:   # columnas
+        if o.get('short'): tot = 32
         n = o['cols']; per = [tot // n + (1 if i < tot % n else 0) for i in range(n)]
         es.append(f'Las cartas se reparten en {n} columnas. Déjalas vacías {r_es}.'); en.append(f'The cards are dealt into {n} columns. Clear them all {r_en}.')
         es.append('Solo vale la <b>carta de arriba</b> de cada columna.' + (' Las de debajo están boca abajo y se dan la vuelta solas.' if o.get('down') else '')); en.append('Only the <b>top card</b> of each column counts.' + (' The ones underneath are face down and turn over by themselves.' if o.get('down') else ''))
         piles = f"piles: () => P.mk([['tab', {n}], ['disc', 1, {{ hide: true }}]]),"
         ds = [('D' * (p - 1) + 'U') if o.get('down') else 'U' * p for p in per]
-        deal = f"deal: (st, D, deck) => P.dealStd(st, D, deck, {js({'ds': ds})}),"
+        deal = f"deal: (st, D, deck) => P.dealStd(st, D, {'deck.filter((c) => Arcade.cartas.R(c) === 1 || Arcade.cartas.R(c) >= 7)' if o.get('short') else 'deck'}, {js({'ds': ds})}),"
+        if o.get('short'): es.append('Se juega con una <b>baraja corta</b> de 32 cartas: del 7 al K y los ases.'); en.append('It is played with a <b>short deck</b> of 32 cards: 7 to K and the aces.')
+        if decks == 2: es.insert(0, 'Se juega con <b>dos barajas</b>.'); en.insert(0, 'It is played with <b>two decks</b>.')
         place = "place: (g, s, D, y0) => P.autoPlace(g, s, D, y0, {}),"
         stock = "tab: { build: 'none', move: 'one', empty: 'none' }, "
         won = "won: (st, D) => P.of(D, 'tab').every((i) => !st.p[i].length),"
         status = "status: (st, D) => Arcade.T('En la mesa: ', 'On the table: ') + P.of(D, 'tab').reduce((a, i) => a + st.p[i].length, 0),"
         goal_es = f'🎯 Objetivo: vaciar todas las columnas {r_es}. Toca una carta y luego su pareja. Solo valen las cartas de arriba.'
         goal_en = f'🎯 Goal: clear every column {r_en}. Tap a card and then its partner. Only top cards count.'
-        tag_es, tag_en = {'sum14': ('Parejas que suman 14', 'Pairs that add up to 14'), 'same': ('Parejas iguales', 'Matching pairs'), 'sum10': ('Parejas que suman 10', 'Pairs that add up to 10')}[rule]
+        tag_es, tag_en = {'sum14': ('Parejas que suman 14', 'Pairs that add up to 14'), 'same': ('Parejas iguales', 'Matching pairs'), 'sum10': ('Parejas que suman 10', 'Pairs that add up to 10'), 'gordon': ('Parejas que suman 11', 'Pairs that add up to 11')}[rule]
         tag_es += f' en {n} columnas'; tag_en += f' in {n} columns'
-    es.append('<b>Toca</b> una carta y luego su pareja, o arrastra una encima de la otra. 💡 te da una pista y ↩️ deshace.'); en.append('<b>Tap</b> a card and then its partner, or drag one onto the other. 💡 gives a hint and ↩️ undoes.')
+    if rule in GROUPS: es.append('<b>Toca</b> las cartas del grupo una a una y se van solas al completarlo. 💡 te da una pista y ↩️ deshace.'); en.append('<b>Tap</b> the cards of the set one by one and they go when it is complete. 💡 gives a hint and ↩️ undoes.')
+    else: es.append('<b>Toca</b> una carta y luego su pareja, o arrastra una encima de la otra. 💡 te da una pista y ↩️ deshace.'); en.append('<b>Tap</b> a card and then its partner, or drag one onto the other. 💡 gives a hint and ↩️ undoes.')
     src = f"""// {tes}|{felt[1]}
 // @cartas
 // Generado con herramientas/solitarios_parejas.py

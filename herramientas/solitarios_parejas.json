@@ -106,5 +106,35 @@
 "cat": "soli-golf",
 "desc_es": "Solitario de parejas: parejas que suman 10 en 12 columnas.",
 "desc_en": "Pairs solitaire: pairs that add up to 10 in 12 columns."
+},
+{
+"id": "onces",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: onces y tríos de figuras con 9 cartas.",
+"desc_en": "Pairs solitaire: elevens and face-card trios with 9 cards."
+},
+{
+"id": "quinces",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: grupos que suman 15 con 16 cartas.",
+"desc_en": "Pairs solitaire: sets that add up to 15 with 16 cards."
+},
+{
+"id": "eldeseo",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas iguales en 8 columnas.",
+"desc_en": "Pairs solitaire: matching pairs in 8 columns."
+},
+{
+"id": "danzaescocesa",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 11 en 10 columnas.",
+"desc_en": "Pairs solitaire: pairs that add up to 11 in 10 columns."
+},
+{
+"id": "catorcedoble",
+"cat": "soli-golf",
+"desc_es": "Solitario de parejas: parejas que suman 14 en 13 columnas.",
+"desc_en": "Pairs solitaire: pairs that add up to 14 in 13 columns."
 }
 ]

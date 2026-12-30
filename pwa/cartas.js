@@ -190,6 +190,10 @@
         const fr = D.map((_, i) => i).filter((i) => pairFree(st, D, i));
         for (const i of fr) { const c = top(st, i); if (V.single && V.single(c)) out.push({ single: i }); }
         for (let a = 0; a < fr.length; a++) for (let b = a + 1; b < fr.length; b++) if (V.pair(top(st, fr[a]), top(st, fr[b]), D[fr[a]], D[fr[b]], st)) out.push({ pair: [fr[a], fr[b]] });
+        if (V.group) {   // grupos de 3 o más cartas (Quinces, Onces con J-Q-K…): V.group(cartas) → true si vale, 'part' si aún puede valer
+          const rec = (from, sel) => { for (let q = from; q < fr.length; q++) { const nx = sel.concat(fr[q]), r = V.group(nx.map((i) => top(st, i)), st); if (r === true && nx.length > 2) out.push({ pair: nx }); if (r === 'part' && nx.length < (V.groupMax || 4)) rec(q + 1, nx); } };
+          rec(0, []);
+        }
       }
       D.forEach((d, i) => {
         const p = st.p[i]; if (!p.length || d.k === 'stock' || d.k === 'disc') return;
@@ -518,7 +522,7 @@
       if (s.plan && s.plan.length && s.planKey === key(before) && same(m, s.plan[0])) { s.plan.shift(); s.planKey = key(after); } else s.plan = null;
       const prog = m.stock || m.pair || m.single != null || m.rdl || (m.f != null && D2k(s, m.t) === 'found') || after.p.reduce((a, p) => a + p.filter(isUp).length, 0) > before.p.reduce((a, p) => a + p.filter(isUp).length, 0);
       s.idle = prog ? 0 : (s.idle || 0) + 1;
-      s.st = after; s.moves++; s.seen.add(vkey(after)); s.hintT = 0; s.sel = null;
+      s.st = after; s.moves++; s.seen.add(vkey(after)); s.hintT = 0; s.sel = null; s.selG = [];
       // sonido y puntos
       const toF = m.f != null && s.D[m.t].k === 'found', flips = after.p.reduce((a, p, i) => a + p.filter(isUp).length - before.p[i].filter(isUp).length, 0) - (m.stock ? 0 : 0);
       if (m.pair || m.single != null) { g.addScore(20 * Math.max(1, g.lv)); A.tone(620, 0.07, 'triangle', 0.08); A.tone(830, 0.08, 'triangle', 0.06, 0, 0.06); }
@@ -567,13 +571,21 @@
       return bs > -350 ? best : null;
     }
     const D2k = (s, i) => s.D[i].k;
-    function doUndo(g) { const s = g.s, h = s.hist.pop(); if (!h || s.done) return; s.st = JSON.parse(h); s.undos++; s.sel = null; s.stuck = false; A.sfx.whoosh(); }
+    function doUndo(g) { const s = g.s, h = s.hist.pop(); if (!h || s.done) return; s.st = JSON.parse(h); s.undos++; s.sel = null; s.selG = []; s.stuck = false; A.sfx.whoosh(); }
     function tapPile(g, i, k) {
       const s = g.s, D = s.D, d = D[i], p = s.st.p[i];
       if (d.k === 'stock') { const m = stockMove(s.st, D); if (m) return commit(g, m); return A.sfx.bad(); }
       if (V.pair && pairFree(s.st, D, i) && k === p.length - 1) {
         const c = p[p.length - 1];
         if (V.single && V.single(c)) return commit(g, { single: i });
+        if (V.group) {
+          const sel = (s.selG || []).filter((j) => j !== i && pairFree(s.st, D, j)), had = (s.selG || []).indexOf(i) >= 0;
+          if (had) { s.selG = sel; A.tone(460, 0.04, 'sine', 0.05); return; }
+          const nx = sel.concat(i), cs = nx.map((j) => top(s.st, j)), r = V.group(cs, s.st);
+          if (r === true || (nx.length === 2 && V.pair(cs[0], cs[1], D[nx[0]], d, s.st))) { s.selG = []; return commit(g, { pair: nx }); }
+          if (r === 'part') { s.selG = nx; A.tone(560 + nx.length * 60, 0.04, 'sine', 0.05); return; }
+          s.selG = V.group([c], s.st) === 'part' ? [i] : []; A.sfx.bad(); return;
+        }
         if (s.sel == null || s.sel === i) { s.sel = s.sel === i ? null : i; A.tone(560, 0.04, 'sine', 0.05); return; }
         if (V.pair(top(s.st, s.sel), c, D[s.sel], d, s.st)) return commit(g, { pair: [s.sel, i] });
         s.sel = i; A.sfx.bad(); return;
@@ -751,7 +763,8 @@
       const s = g.s, D = s.D, st = s.st;
       if (m.stock) { if (ST.to === 'tab') return T('No hay más jugadas: toca el mazo para repartir una carta a cada columna.', 'No more moves: tap the stock to deal a card to each column.'); if (ST.to === 'found') return T('No hay jugada: toca el mazo para poner otra carta en la base.', 'No move: tap the stock to put a new card on the foundation.'); return m.redeal ? T('El mazo se ha acabado: tócalo para darle la vuelta.', 'The stock is empty: tap it to turn it over.') : T('No hay nada mejor: toca el mazo para sacar carta.', 'Nothing better: tap the stock to draw.'); }
       if (m.rdl) return T('Atascados: pulsa 🔀 para barajar y repartir otra vez.', 'Stuck: press 🔀 to shuffle and deal again.');
-      if (m.single != null) return T('La K vale 13 ella sola: tócala y se va.', 'A K is worth 13 by itself: tap it and it goes.');
+      if (m.single != null) return V.singleSay ? V.singleSay(top(st, m.single)) : T('La K vale 13 ella sola: tócala y se va.', 'A K is worth 13 by itself: tap it and it goes.');
+      if (m.pair && V.pairSay) { const cs = m.pair.map((i) => top(st, i)), ns = cs.map(nm); return V.pairSay(cs, ns.slice(0, -1).join(', ') + T(' y ', ' and ') + ns[ns.length - 1]); }
       if (m.pair) { const [a, b] = m.pair; return T('El ' + nm(top(st, a)) + ' y el ' + nm(top(st, b)) + ' suman 13: tócalos y se van.', nm(top(st, a)) + ' and ' + nm(top(st, b)) + ' add up to 13: tap them and they go.'); }
       const p = st.p[m.f], c = p[p.length - m.n], q = st.p[m.t], on = q.length ? q[q.length - 1] : null, df = D[m.f], dt = D[m.t];
       const below = p.length > m.n ? p[p.length - m.n - 1] : null;
@@ -787,7 +800,7 @@
       if (m.stock) { const i = kinds(s.D, 'stock')[0]; out.push({ tap: center(g, i, s.st.p[i].length - 1), after: 1 }); }
       else if (m.rdl) { const b = s.btns.find((q) => q.id === 'rdl'); out.push({ tap: [b.x + b.w / 2, b.y + b.h / 2], after: 1.2 }); }
       else if (m.single != null) out.push({ tap: center(g, m.single, s.st.p[m.single].length - 1), after: 1 });
-      else if (m.pair) { const [a, b] = m.pair; out.push({ tap: center(g, a, s.st.p[a].length - 1), after: 0.8 }, { tap: center(g, b, s.st.p[b].length - 1), after: 1 }); }
+      else if (m.pair) m.pair.forEach((a, q) => out.push({ tap: center(g, a, s.st.p[a].length - 1), after: q === m.pair.length - 1 ? 1 : 0.8 }));
       else { const k = s.st.p[m.f].length - m.n; out.push({ drag: [center(g, m.f, k), dropPoint(g, m.t)], dur: 1.2, after: 1 }); }
       out.push(clear);
       return out;
@@ -873,7 +886,7 @@
           if (ob.wasUp === false && o.up) ob.flip = 0; ob.wasUp = o.up; let flip = null; if (ob.flip != null) { ob.flip += A.fdt * 4; flip = ob.flip; if (ob.flip >= 1) ob.flip = null; }
           const free = s.D[o.pile].k === 'grid' ? freeGrid(s.st, s.D, o.pile) : true;
           let glow = null;
-          if (s.sel === o.pile && o.top) glow = '#4dabf7';
+          if ((s.sel === o.pile || (s.selG && s.selG.indexOf(o.pile) >= 0)) && o.top) glow = '#4dabf7';
           else if (hlSrc === o.pile && o.k >= s.st.p[o.pile].length - hl.n) glow = `rgba(255,212,59,${pulse})`;
           else if (hlPair && hlPair.indexOf(o.pile) >= 0 && o.top) glow = `rgba(255,212,59,${pulse})`;
           if (s.done && s.D[o.pile].k === 'found') y += Math.sin(g.rt * 4 + o.c) * 3;
@@ -901,7 +914,7 @@
         if (m.stock) { const i = kinds(s.D, 'stock')[0]; return { tap: center(g, i, s.st.p[i].length - 1), after: 0.35, say }; }
         if (m.rdl) { const b = s.btns.find((q) => q.id === 'rdl'); return { tap: [b.x + b.w / 2, b.y + b.h / 2], after: 0.5, say }; }
         if (m.single != null) return { tap: center(g, m.single, s.st.p[m.single].length - 1), after: 0.3, say };
-        if (m.pair) { const [a, b] = m.pair; return [{ tap: center(g, a, s.st.p[a].length - 1), after: 0.25, say }, { tap: center(g, b, s.st.p[b].length - 1), after: 0.35 }]; }
+        if (m.pair) return m.pair.map((a, q) => q ? { tap: center(g, a, s.st.p[a].length - 1), after: q === m.pair.length - 1 ? 0.35 : 0.25 } : { tap: center(g, a, s.st.p[a].length - 1), after: 0.25, say });
         const k = s.st.p[m.f].length - m.n;
         return { drag: [center(g, m.f, k), dropPoint(g, m.t)], dur: 0.42, after: 0.18, say };
       },
