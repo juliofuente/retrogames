@@ -22,9 +22,10 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solitarios_db.js
 def rows(c, t, k): return [dict(r) for r in c.execute(f'select * from {t} where game_key=? order by 1', (k,))]
 def spec_of(c, g):
     k = g['game_key']; why = lambda m: (None, m)
-    if g['ndecks'] not in (1, 2): return why('decks')
+    if g['ndecks'] not in (1, 2, 3, 4): return why('decks')
     if g['suits_code'] not in (0, None): return why('suits')
-    if g['lowpip'] != 1: return why('lowpip')
+    lp = g['lowpip']
+    if lp not in (1, -2) and not (isinstance(lp, int) and 2 <= lp <= 13): return why('lowpip')
     if g['has_pair_removal'] or g['gallery_mode'] or g['rotations'] or g['millres']: return why('special')
     if g['victory_code'] not in (0, 3, 4, 5): return why('victory')
     F = rows(c, 'game_foundations', k); T = rows(c, 'game_tableaus', k); RS = rows(c, 'game_reserves', k); CE = rows(c, 'game_cells', k); STK = rows(c, 'game_stock', k)
@@ -39,7 +40,9 @@ def spec_of(c, g):
         if not F: return why('nofound')
         for f in F:
             b = f['base_rank_code']; rr = f['rank_rule_code']; n = f['pile_count'] or 0
-            if b == 21 or b is None: base = 1
+            if lp == -2 and rr in (128, 32): base = 'first'   # la primera carta que sale marca el número de las bases
+            elif lp and lp > 1 and b in (21, None) and rr == 128: base = lp
+            elif b == 21 or b is None: base = 1
             elif b == 22: base = 13
             elif b == 20: base = 'first'
             elif isinstance(b, int) and 1 <= b <= 13: base = b
@@ -52,9 +55,11 @@ def spec_of(c, g):
             sr = f['suit_rule_code']; suits.add('suit' if sr == 1 else 'alt' if sr in (3, 4) else 'any' if sr in (5, None) else 'x')
             if f['initial_cards'] == -1:
                 if base == 1: aces = True
+                elif base == 2: aces = 'twos'
                 else: return why('initK')
             if f['initial_cards'] == 1 and base == 'first': first = True
             elif f['initial_cards'] and f['initial_cards'] > 0 and base != 'first': return why('initN')
+            if base == 'first' and not f['initial_cards']: first = True
             for _ in range(n): bases.append(base); steps.append(step)
             nF += n
         if 'x' in suits or len(suits) > 1: return why('fsuit')
@@ -69,8 +74,12 @@ def spec_of(c, g):
             else: found = {'base': bases[0] if len(set(bases)) == 1 else bases}
             found['step'] = steps[0] if len(set(steps)) == 1 else steps
             found['suit'] = suits.pop()
-            if any(f['wrap_around'] for f in F) and first: found['wrap'] = True
-        if nF > 8 or nF < 1: return why('nF')
+            if (any(f['wrap_around'] for f in F) and first) or (lp and lp > 1): found['wrap'] = True
+        if nF * 13 < 52 * g['ndecks'] and len(set(map(str, bases))) == 1 and len(set(map(str, steps))) == 1 and 'ud' not in steps:   # la base de datos cuenta las bases de una baraja
+            k_ = (52 * g['ndecks']) // 13 // max(1, nF); bases = bases * k_; steps = steps * k_; nF = len(bases)
+            if isinstance(found.get('base'), list): found['base'] = bases
+            if isinstance(found.get('step'), list): found['step'] = steps
+        if nF > 16 or nF < 1: return why('nF')
     # ---- mesa
     cols = t['column_count'] or 0
     if cols < 1 or cols > 18: return why('cols')
@@ -152,7 +161,8 @@ def spec_of(c, g):
             if not nres: deal['even'] = True   # lo que sobra, repartido boca arriba
             else: return why('left')
         deal['ds'] = ds
-    if aces: deal['aces'] = True
+    if aces == 'twos': deal['twos'] = True
+    elif aces: deal['aces'] = True
     if first: deal['fbFirst'] = True
     piles = []
     if stock: piles.append(['stock', 1])
@@ -249,8 +259,99 @@ N = {
  'yukoncells': ('Yukón con celdas', 'Yukon Cells', '❄️', 'Yukon Cells'),
  'yukonicplague': ('Plaga del Yukón', 'Yukonic Plague', '🦟', 'Yukonic Plague'),
 }
+N2 = {
+ 'aceofhearts': ('As de corazones', 'Ace of Hearts', '❤️', 'Ace of Hearts'),
+ 'bakerstwodeck': ('El panadero a dos barajas', "Baker's Two-Deck", '🥖', "Baker's Two-Deck"),
+ 'blockade': ('Bloqueo', 'Blockade', '🚧', 'Blockade'),
+ 'bigfreecell': ('Gran carta libre', 'Big FreeCell', '🗽', 'Big FreeCell'),
+ 'chateau': ('El palacio', 'Chateau', '🏰', 'Chateau'),
+ 'doublescorpion': ('Escorpión doble', 'Double Scorpion', '🦂', 'Double Scorpion'),
+ 'endlessharp': ('Arpa sin fin', 'Endless Harp', '🎼', 'Endless Harp'),
+ 'fourleafclovers': ('Tréboles de cuatro hojas', 'Four Leaf Clovers', '🍀', 'Four Leaf Clovers'),
+ 'halfcell': ('Media celda', 'HalfCell', '🌓', 'HalfCell'),
+ 'freecellduplex': ('Carta libre dúplex', 'FreeCell Duplex', '🏢', 'FreeCell Duplex'),
+ 'minerva': ('Minerva', 'Minerva', '🦉', 'Minerva'),
+ 'milliganyukon': ('Yukón de Milligan', 'Milligan Yukon', '🏔️', 'Milligan Yukon'),
+ 'oldcarlton': ('El viejo Carlton', 'Old Carlton', '🎩', 'Old Carlton'),
+ 'passeul': ('Paso a solas', 'Pas Seul', '💃', 'Pas Seul'),
+ 'simonjester': ('Simón el bufón', 'Simon Jester', '🃏', 'Simon Jester'),
+ 'ukrainian': ('Ucraniano', 'Ukrainian', '🌻', 'Ukrainian'),
+ 'castlesend': ('El fin del castillo', "Castle's End", '🏚️', "Castle's End"),
+ 'chessboard': ('Tablero de ajedrez', 'Chessboard', '♟️', 'Chessboard'),
+ 'corners': ('Las esquinas', 'Corners', '📐', 'Corners'),
+ 'opus': ('Opus', 'Opus', '🎻', 'Opus'),
+ 'selectivefreecell': ('Carta libre selectiva', 'Selective FreeCell', '🎯', 'Selective FreeCell'),
+ 'assembly': ('La asamblea', 'Assembly', '🏛️', 'Assembly'),
+ 'auldlangsyne': ('Por los viejos tiempos', 'Auld Lang Syne', '🥂', 'Auld Lang Syne'),
+ 'adelaide': ('Adelaida', 'Adelaide', '🦘', 'Adelaide'),
+ 'backbone': ('Columna vertebral', 'Backbone', '🦴', 'Backbone'),
+ 'astrocyte': ('Astrocito', 'Astrocyte', '🔬', 'Astrocyte'),
+ 'bigharp': ('Arpa grande', 'Big Harp', '🎵', 'Big Harp'),
+ 'bureau': ('El escritorio', 'Bureau', '🗄️', 'Bureau'),
+ 'courtyard': ('El patio', 'Courtyard', '⛲', 'Courtyard'),
+ 'cornelius': ('Cornelio', 'Cornelius', '🧔', 'Cornelius'),
+ 'cornersuite': ('La suite de la esquina', 'Corner Suite', '🛋️', 'Corner Suite'),
+ 'fortybandits': ('Cuarenta bandidos', 'Forty Bandits', '🦹', 'Forty Bandits'),
+ 'fortynine': ('Cuarenta y nueve', 'Forty-Nine', '⛏️', 'Forty-Nine'),
+ 'giant': ('El gigante', 'Giant', '🧌', 'Giant'),
+ 'goldmine': ('Mina de oro', 'Gold Mine', '💰', 'Gold Mine'),
+ 'inquisitor': ('El inquisidor', 'Inquisitor', '🔍', 'Inquisitor'),
+ 'harp': ('El arpa', 'Harp', '🪕', 'Harp'),
+ 'lanes': ('Los carriles', 'Lanes', '🛣️', 'Lanes'),
+ 'kingdom': ('El reino', 'Kingdom', '🏰', 'Kingdom'),
+ 'linus': ('Linus', 'Linus', '🧸', 'Linus'),
+ 'lower48': ('Los 48 de abajo', 'Lower 48', '🗺️', 'Lower 48'),
+ 'littlenapoleon': ('Pequeño Napoleón', 'Little Napoleon', '🎖️', 'Little Napoleon'),
+ 'mamysusan': ('Mamá Susana', 'Mamy Susan', '👩‍🍳', 'Mamy Susan'),
+ 'mcclellan': ('McClellan', 'McClellan', '🎺', 'McClellan'),
+ 'lucasleaps': ('Los saltos de Lucas', 'Lucas Leaps', '🦘', 'Lucas Leaps'),
+ 'midshipman': ('El guardiamarina', 'Midshipman', '⚓', 'Midshipman'),
+ 'milligancell': ('Celda de Milligan', 'Milligan Cell', '🔐', 'Milligan Cell'),
+ 'mystique': ('Misterio', 'Mystique', '🔮', 'Mystique'),
+ 'napoleonsquadrilateral': ('El cuadrilátero de Napoleón', "Napoleon's Quadrilateral", '🗺️', "Napoleon's Quadrilateral"),
+ 'movingleft': ('Hacia la izquierda', 'Moving Left', '⬅️', 'Moving Left'),
+ 'outback': ('El outback', 'Outback', '🐨', 'Outback'),
+ 'napoleonsshoulder': ('El hombro de Napoleón', "Napoleon's Shoulder", '🎖️', "Napoleon's Shoulder"),
+ 'pantagruel': ('Pantagruel', 'Pantagruel', '🍗', 'Pantagruel'),
+ 'puttputt': ('Minigolf', 'Putt Putt', '🏌️', 'Putt Putt'),
+ 'roosevelt': ('Roosevelt', 'Roosevelt', '🧸', 'Roosevelt'),
+ 'sanjuanhill': ('La colina de San Juan', 'San Juan Hill', '⛰️', 'San Juan Hill'),
+ 'singlerail': ('Vía única', 'Single Rail', '🛤️', 'Single Rail'),
+ 'rowsoffour': ('Filas de cuatro', 'Rows of Four', '4️⃣', 'Rows of Four'),
+ 'squadron': ('El escuadrón', 'Squadron', '✈️', 'Squadron'),
+ 'suittriangle': ('Triángulo de palos', 'Suit Triangle', '🔻', 'Suit Triangle'),
+ 'unlimited': ('Sin límite', 'Unlimited', '♾️', 'Unlimited'),
+ 'variegatedcanfield': ('Canfield variado', 'Variegated Canfield', '🎨', 'Variegated Canfield'),
+ 'waterloo': ('Waterloo', 'Waterloo', '⚔️', 'Waterloo'),
+ 'balcony': ('El balcón', 'Balcony', '🌇', 'Balcony'),
+ 'blondesandbrunettes': ('Rubias y morenas', 'Blondes and Brunettes', '👱‍♀️', 'Blondes and Brunettes'),
+ 'arabella': ('Arabela', 'Arabella', '🌹', 'Arabella'),
+ 'castoutnines': ('Fuera los nueves', 'Cast Out Nines', '9️⃣', 'Cast Out Nines'),
+ 'darwin': ('Darwin', 'Darwin', '🐢', 'Darwin'),
+ 'colonel': ('El coronel', 'Colonel', '🎖️', 'Colonel'),
+ 'dimes': ('Las monedas de diez', 'Dimes', '🪙', 'Dimes'),
+ 'deuces': ('Los doses', 'Deuces', '✌️', 'Deuces'),
+ 'doublecanfield': ('Canfield doble', 'Double Canfield', '😈', 'Double Canfield'),
+ 'doublestorehouse': ('Almacén doble', 'Double Storehouse', '📦', 'Double Storehouse'),
+ 'eightsdown': ('Ochos abajo', 'Eights Down', '8️⃣', 'Eights Down'),
+ 'fortythieves3': ('Cuarenta ladrones con tres barajas', 'Forty Thieves (3 decks)', '🦹‍♂️', 'Forty Thieves (3 decks)'),
+ 'fourseasons': ('Las cuatro estaciones', 'Four Seasons', '🍂', 'Four Seasons'),
+ 'malmaison': ('Malmaison', 'Malmaison', '🏡', 'Malmaison'),
+ 'lincolngreens': ('Verdes de Lincoln', 'Lincoln Greens', '🏹', 'Lincoln Greens'),
+ 'quadrangle': ('El cuadrángulo', 'Quadrangle', '⬛', 'Quadrangle'),
+ 'roman': ('El romano', 'Roman', '🏛️', 'Roman'),
+ 'rueil': ('Rueil', 'Rueil', '🌳', 'Rueil'),
+ 'sixtythieves': ('Sesenta ladrones', 'Sixty Thieves', '💼', 'Sixty Thieves'),
+ 'signora': ('Signora', 'Signora', '👒', 'Signora'),
+ 'threebears': ('Los tres osos', 'Three Bears', '🐻', 'Three Bears'),
+ 'triplecanfield': ('Canfield triple', 'Triple Canfield', '👹', 'Triple Canfield'),
+ 'tripleinterchange': ('Intercambio triple', 'Triple Interchange', '🔁', 'Triple Interchange'),
+ 'skippy': ('Saltarín', 'Skippy', '🐇', 'Skippy'),
+ 'wood': ('El bosque', 'Wood', '🌲', 'Wood'),
+}
 
 # ---------- textos y ficheros ----------
+N = dict(N, **N2)
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
 specs = {}
@@ -356,7 +457,9 @@ for k in N:
     h = int(hashlib.md5(k.encode()).hexdigest(), 16)
     felt, back, acc = FELT[h % len(FELT)], BACK[(h >> 4) % len(BACK)], ACC[(h >> 8) % len(ACC)]
     r = test.get(k, {}); solvable = r.get('solved', 0) >= 3 and r.get('ms', 1e9) / max(1, r.get('n', 6)) < 900
-    hes, hen = texts(V, fam); tg_es, tg_en = tag(V); fe, fn = FAM.get(fam, FAM['Miscellaneous'])
+    hes, hen = texts(V, fam)
+    if not solvable: hes = hes.replace('<b>Toca</b> una carta', 'Como en el solitario clásico, no todas las partidas tienen solución. <b>Toca</b> una carta'); hen = hen.replace('<b>Tap</b> a card', 'As in classic solitaire, not every deal can be won. <b>Tap</b> a card')
+    tg_es, tg_en = tag(V); fe, fn = FAM.get(fam, FAM['Miscellaneous'])
     desc_es = f'De la familia de {fe}: {tg_es[0].lower() + tg_es[1:]}.'; desc_en = f'From the {fn} family: {tg_en[0].lower() + tg_en[1:]}.'
     deco = ['🃏', emo, '♠️', '♥️', '♦️', '♣️']
     src = f"""// {tes}|{felt[1]}

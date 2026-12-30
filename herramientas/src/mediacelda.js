@@ -1,0 +1,27 @@
+// Media celda|#4a1a05
+// @cartas
+// Generado desde solitaire.db (halfcell) con herramientas/solitarios_db.py
+(function () {
+  const P = Arcade.paciencia;
+  const V = {
+    supermove: true,
+    solvable: true, solveBudget: 3000,
+    found: {"base": 1, "step": 1, "suit": "alt"},
+    tab: {"build": "alt", "move": "one", "empty": "any"},
+    piles: () => P.mk([["cell", 4], ["found", 4], ["tab", 8]]),
+    deal: (st, D, deck) => P.dealStd(st, D, deck, {"even": true}),
+    place: (g, s, D, y0) => P.autoPlace(g, s, D, y0, {}),
+    status: P.autoStatus,
+    felt: ["#c2410c", "#4a1a05"], back: ["#1b5e3a", "#0b2e1c"],
+  };
+  Arcade.game({
+    ...P(V),
+    /*THEME*/ home: 'indexsolitarios.html', tag: "Cuatro celdas", deco: ["🃏", "🌓", "♠️", "♥️", "♦️", "♣️"], font: 'serif', bg: ["#c2410c", "#4a1a05"],
+    music: { mode: 'dorian', bpm: 84, wave: 'sine', style: 'chill', root: 58 }, voice: { wave: 'sine', mul: 1.2, echo: 0.4 },
+    /*EN*/ en: { title: "HalfCell", tag: "Four cells", help: "Build the <b>4 foundations</b> from A up to K, alternating colours. On the table, a card goes on another one one rank <b>higher</b> of the <b>opposite colour</b>. You move one card at a time, but you can move several together if there are free cells or empty columns. An empty column takes any card. The <b>four cells</b> hold one card each while you make room. <b>Tap</b> a card and it goes to the best place, or <b>drag</b> it. 💡 gives a hint and ↩️ undoes.", tvHelp: 'D-pad to a card · OK moves it.', dict: { 'Celdas libres: ': 'Free cells: ', 'Reserva: ': 'Reserve: ', 'Mazo: ': 'Stock: ', 'En la mesa: ': 'On the table: ', 'Base: ': 'Base: ' } },
+    /*TV*/ tvHelp: 'Cruceta hasta una carta · OK la mueve.',
+    id: 'mediacelda', title: "Media celda", emoji: '🌓', color: '#b197fc', origin: "HalfCell",
+    help: "Completa las <b>4 bases</b> del A a la K, alternando colores. En la mesa, una carta va sobre otra de <b>un número más</b> y de <b>color contrario</b>. Se mueve una carta cada vez, pero puedes llevar varias juntas si hay celdas libres o columnas vacías. Una columna vacía admite cualquier carta. Las <b>cuatro celdas</b> guardan una carta cada una mientras haces sitio. <b>Toca</b> una carta y va sola a su mejor sitio, o <b>arrástrala</b>. 💡 te da una pista y ↩️ deshace.",
+    lives: 0, levels: 0, cap: 20,
+  });
+})();

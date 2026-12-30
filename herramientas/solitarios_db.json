@@ -484,5 +484,797 @@
 "desc_en": "From the Yukon family: move unordered piles and with a reserve.",
 "slug_en": "yukonic-plague",
 "solvable": false
+},
+{
+"id": "asdecorazones",
+"key": "aceofhearts",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: mueve montones desordenados y el mazo reparte en la mesa.",
+"desc_en": "From the classic solitaires family: move unordered piles and the stock deals to the table.",
+"slug_en": "ace-of-hearts",
+"solvable": true
+},
+{
+"id": "elpanaderoadosbarajas",
+"key": "bakerstwodeck",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos barajas y ocho celdas.",
+"desc_en": "From the FreeCell family: two decks and eight cells.",
+"slug_en": "baker-s-two-deck",
+"solvable": false
+},
+{
+"id": "bloqueo",
+"key": "blockade",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y el mazo reparte en la mesa.",
+"desc_en": "From the Forty Thieves family: two decks and the stock deals to the table.",
+"slug_en": "blockade",
+"solvable": false
+},
+{
+"id": "grancartalibre",
+"key": "bigfreecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos barajas y ocho celdas.",
+"desc_en": "From the FreeCell family: two decks and eight cells.",
+"slug_en": "big-freecell",
+"solvable": false
+},
+{
+"id": "elpalacio",
+"key": "chateau",
+"cat": "soli-castillo",
+"desc_es": "De la familia de el Castillo asediado: dos barajas y el palo da igual.",
+"desc_en": "From the Beleaguered Castle family: two decks and suits do not matter.",
+"slug_en": "chateau",
+"solvable": false
+},
+{
+"id": "escorpiondoble",
+"key": "doublescorpion",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Escorpión: dos barajas y mueve montones desordenados.",
+"desc_en": "From the Scorpion family: two decks and move unordered piles.",
+"slug_en": "double-scorpion",
+"solvable": true
+},
+{
+"id": "arpasinfin",
+"key": "endlessharp",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas.",
+"desc_en": "From the classic Klondike family: two decks.",
+"slug_en": "endless-harp",
+"solvable": false
+},
+{
+"id": "trebolesdecuatrohojas",
+"key": "fourleafclovers",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual y sin huecos nuevos.",
+"desc_en": "From the classic solitaires family: suits do not matter and no refilling gaps.",
+"slug_en": "four-leaf-clovers",
+"solvable": false
+},
+{
+"id": "mediacelda",
+"key": "halfcell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "halfcell",
+"solvable": true
+},
+{
+"id": "cartalibreduplex",
+"key": "freecellduplex",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos barajas y ocho celdas.",
+"desc_en": "From the FreeCell family: two decks and eight cells.",
+"slug_en": "freecell-duplex",
+"solvable": false
+},
+{
+"id": "minerva",
+"key": "minerva",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: con reserva.",
+"desc_en": "From the classic Klondike family: with a reserve.",
+"slug_en": "minerva",
+"solvable": false
+},
+{
+"id": "yukondemilligan",
+"key": "milliganyukon",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: dos barajas y mueve montones desordenados.",
+"desc_en": "From the Yukon family: two decks and move unordered piles.",
+"slug_en": "milligan-yukon",
+"solvable": false
+},
+{
+"id": "elviejocarlton",
+"key": "oldcarlton",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas y mueve montones desordenados.",
+"desc_en": "From the classic Klondike family: two decks and move unordered piles.",
+"slug_en": "old-carlton",
+"solvable": false
+},
+{
+"id": "pasoasolas",
+"key": "passeul",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "pas-seul",
+"solvable": false
+},
+{
+"id": "simonelbufon",
+"key": "simonjester",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y el palo da igual.",
+"desc_en": "From the classic solitaires family: two decks and suits do not matter.",
+"slug_en": "simon-jester",
+"solvable": false
+},
+{
+"id": "ucraniano",
+"key": "ukrainian",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: mueve montones desordenados y todo del mismo palo.",
+"desc_en": "From the Yukon family: move unordered piles and all in suit.",
+"slug_en": "ukrainian",
+"solvable": false
+},
+{
+"id": "elfindelcastillo",
+"key": "castlesend",
+"cat": "soli-castillo",
+"desc_es": "De la familia de el Castillo asediado: con reserva y todo del mismo palo.",
+"desc_en": "From the Beleaguered Castle family: with a reserve and all in suit.",
+"slug_en": "castle-s-end",
+"solvable": false
+},
+{
+"id": "tablerodeajedrez",
+"key": "chessboard",
+"cat": "soli-castillo",
+"desc_es": "De la familia de el Castillo asediado: todo del mismo palo y todas las cartas a la vista.",
+"desc_en": "From the Beleaguered Castle family: all in suit and every card in view.",
+"slug_en": "chessboard",
+"solvable": false
+},
+{
+"id": "lasesquinas",
+"key": "corners",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "corners",
+"solvable": false
+},
+{
+"id": "opus",
+"key": "opus",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cinco celdas y todo del mismo palo.",
+"desc_en": "From the FreeCell family: five cells and all in suit.",
+"slug_en": "opus",
+"solvable": false
+},
+{
+"id": "cartalibreselectiva",
+"key": "selectivefreecell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: cuatro celdas.",
+"desc_en": "From the FreeCell family: four cells.",
+"slug_en": "selective-freecell",
+"solvable": false
+},
+{
+"id": "laasamblea",
+"key": "assembly",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "assembly",
+"solvable": false
+},
+{
+"id": "porlosviejostiempos",
+"key": "auldlangsyne",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el mazo reparte en la mesa y el palo da igual.",
+"desc_en": "From the classic solitaires family: the stock deals to the table and suits do not matter.",
+"slug_en": "auld-lang-syne",
+"solvable": false
+},
+{
+"id": "adelaida",
+"key": "adelaide",
+"cat": "soli-yukon",
+"desc_es": "De la familia de el Yukón: dos barajas y mueve montones desordenados.",
+"desc_en": "From the Yukon family: two decks and move unordered piles.",
+"slug_en": "adelaide",
+"solvable": false
+},
+{
+"id": "columnavertebral",
+"key": "backbone",
+"cat": "soli-golf",
+"desc_es": "De la familia de el Golf: dos barajas y todo del mismo palo.",
+"desc_en": "From the Golf family: two decks and all in suit.",
+"slug_en": "backbone",
+"solvable": false
+},
+{
+"id": "astrocito",
+"key": "astrocyte",
+"cat": "soli-arana",
+"desc_es": "De la familia de la Araña: dos barajas y cuatro celdas.",
+"desc_en": "From the Spider family: two decks and four cells.",
+"slug_en": "astrocyte",
+"solvable": false
+},
+{
+"id": "arpagrande",
+"key": "bigharp",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas.",
+"desc_en": "From the classic Klondike family: two decks.",
+"slug_en": "big-harp",
+"solvable": false
+},
+{
+"id": "elescritorio",
+"key": "bureau",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas y sin huecos nuevos.",
+"desc_en": "From the classic Klondike family: two decks and no refilling gaps.",
+"slug_en": "bureau",
+"solvable": false
+},
+{
+"id": "elpatio",
+"key": "courtyard",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "courtyard",
+"solvable": false
+},
+{
+"id": "cornelio",
+"key": "cornelius",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y mueve montones desordenados.",
+"desc_en": "From the Forty Thieves family: two decks and move unordered piles.",
+"slug_en": "cornelius",
+"solvable": false
+},
+{
+"id": "lasuitedelaesquina",
+"key": "cornersuite",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "corner-suite",
+"solvable": false
+},
+{
+"id": "cuarentabandidos",
+"key": "fortybandits",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "forty-bandits",
+"solvable": false
+},
+{
+"id": "cuarentaynueve",
+"key": "fortynine",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y el palo da igual.",
+"desc_en": "From the Forty Thieves family: two decks and suits do not matter.",
+"slug_en": "forty-nine",
+"solvable": false
+},
+{
+"id": "elgigante",
+"key": "giant",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de la Gitana: dos barajas y el mazo reparte en la mesa.",
+"desc_en": "From the Gypsy family: two decks and the stock deals to the table.",
+"slug_en": "giant",
+"solvable": false
+},
+{
+"id": "minadeoro",
+"key": "goldmine",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "gold-mine",
+"solvable": false
+},
+{
+"id": "elinquisidor",
+"key": "inquisitor",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "inquisitor",
+"solvable": false
+},
+{
+"id": "elarpa",
+"key": "harp",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas.",
+"desc_en": "From the classic Klondike family: two decks.",
+"slug_en": "harp",
+"solvable": false
+},
+{
+"id": "loscarriles",
+"key": "lanes",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: un clásico de paciencia.",
+"desc_en": "From the classic Klondike family: a patience classic.",
+"slug_en": "lanes",
+"solvable": false
+},
+{
+"id": "elreino",
+"key": "kingdom",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y el palo da igual.",
+"desc_en": "From the classic solitaires family: two decks and suits do not matter.",
+"slug_en": "kingdom",
+"solvable": false
+},
+{
+"id": "linus",
+"key": "linus",
+"cat": "soli-abanicos",
+"desc_es": "De la familia de los Abanicos: sin huecos nuevos y 18 montones.",
+"desc_en": "From the the Fans family: no refilling gaps and 18 piles.",
+"slug_en": "linus",
+"solvable": false
+},
+{
+"id": "los48deabajo",
+"key": "lower48",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas.",
+"desc_en": "From the Forty Thieves family: two decks.",
+"slug_en": "lower-48",
+"solvable": false
+},
+{
+"id": "pequenonapoleon",
+"key": "littlenapoleon",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y el palo da igual.",
+"desc_en": "From the Forty Thieves family: two decks and suits do not matter.",
+"slug_en": "little-napoleon",
+"solvable": false
+},
+{
+"id": "mamasusana",
+"key": "mamysusan",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y con reserva.",
+"desc_en": "From the Forty Thieves family: two decks and with a reserve.",
+"slug_en": "mamy-susan",
+"solvable": false
+},
+{
+"id": "mcclellan",
+"key": "mcclellan",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "mcclellan",
+"solvable": false
+},
+{
+"id": "lossaltosdelucas",
+"key": "lucasleaps",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "lucas-leaps",
+"solvable": false
+},
+{
+"id": "elguardiamarina",
+"key": "midshipman",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas.",
+"desc_en": "From the classic solitaires family: two decks.",
+"slug_en": "midshipman",
+"solvable": false
+},
+{
+"id": "celdademilligan",
+"key": "milligancell",
+"cat": "soli-cartalibre",
+"desc_es": "De la familia de Carta libre: dos barajas y cuatro celdas.",
+"desc_en": "From the FreeCell family: two decks and four cells.",
+"slug_en": "milligan-cell",
+"solvable": false
+},
+{
+"id": "misterio",
+"key": "mystique",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: con reserva.",
+"desc_en": "From the classic Klondike family: with a reserve.",
+"slug_en": "mystique",
+"solvable": false
+},
+{
+"id": "elcuadrilaterodenapoleon",
+"key": "napoleonsquadrilateral",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "napoleon-s-quadrilateral",
+"solvable": false
+},
+{
+"id": "hacialaizquierda",
+"key": "movingleft",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas.",
+"desc_en": "From the classic Klondike family: two decks.",
+"slug_en": "moving-left",
+"solvable": false
+},
+{
+"id": "eloutback",
+"key": "outback",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y mueve montones desordenados.",
+"desc_en": "From the classic solitaires family: two decks and move unordered piles.",
+"slug_en": "outback",
+"solvable": false
+},
+{
+"id": "elhombrodenapoleon",
+"key": "napoleonsshoulder",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y el palo da igual.",
+"desc_en": "From the classic solitaires family: two decks and suits do not matter.",
+"slug_en": "napoleon-s-shoulder",
+"solvable": false
+},
+{
+"id": "pantagruel",
+"key": "pantagruel",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas.",
+"desc_en": "From the classic Klondike family: two decks.",
+"slug_en": "pantagruel",
+"solvable": false
+},
+{
+"id": "minigolfsol",
+"key": "puttputt",
+"cat": "soli-golf",
+"desc_es": "De la familia de el Golf: cualquier carta vale y sin huecos nuevos.",
+"desc_en": "From the Golf family: any card goes and no refilling gaps.",
+"slug_en": "putt-putt",
+"solvable": false
+},
+{
+"id": "roosevelt",
+"key": "roosevelt",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas.",
+"desc_en": "From the Forty Thieves family: two decks.",
+"slug_en": "roosevelt",
+"solvable": false
+},
+{
+"id": "lacolinadesanjuan",
+"key": "sanjuanhill",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "san-juan-hill",
+"solvable": false
+},
+{
+"id": "viaunica",
+"key": "singlerail",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "single-rail",
+"solvable": false
+},
+{
+"id": "filasdecuatro",
+"key": "rowsoffour",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y el palo da igual.",
+"desc_en": "From the classic solitaires family: two decks and suits do not matter.",
+"slug_en": "rows-of-four",
+"solvable": false
+},
+{
+"id": "elescuadron",
+"key": "squadron",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y tres celdas.",
+"desc_en": "From the Forty Thieves family: two decks and three cells.",
+"slug_en": "squadron",
+"solvable": false
+},
+{
+"id": "triangulodepalos",
+"key": "suittriangle",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: dos barajas y todo del mismo palo.",
+"desc_en": "From the classic Klondike family: two decks and all in suit.",
+"slug_en": "suit-triangle",
+"solvable": false
+},
+{
+"id": "sinlimite",
+"key": "unlimited",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y todo del mismo palo.",
+"desc_en": "From the classic solitaires family: two decks and all in suit.",
+"slug_en": "unlimited",
+"solvable": false
+},
+{
+"id": "canfieldvariado",
+"key": "variegatedcanfield",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: dos barajas y con reserva.",
+"desc_en": "From the Canfield family: two decks and with a reserve.",
+"slug_en": "variegated-canfield",
+"solvable": false
+},
+{
+"id": "waterloo",
+"key": "waterloo",
+"cat": "soli-arana",
+"desc_es": "De la familia de la Araña: dos barajas y el palo da igual.",
+"desc_en": "From the Spider family: two decks and suits do not matter.",
+"slug_en": "waterloo",
+"solvable": false
+},
+{
+"id": "elbalcon",
+"key": "balcony",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: con reserva.",
+"desc_en": "From the Canfield family: with a reserve.",
+"slug_en": "balcony",
+"solvable": false
+},
+{
+"id": "rubiasymorenas",
+"key": "blondesandbrunettes",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y con reserva.",
+"desc_en": "From the classic solitaires family: two decks and with a reserve.",
+"slug_en": "blondes-and-brunettes",
+"solvable": false
+},
+{
+"id": "arabela",
+"key": "arabella",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: el palo da igual y 13 montones.",
+"desc_en": "From the classic Klondike family: suits do not matter and 13 piles.",
+"slug_en": "arabella",
+"solvable": false
+},
+{
+"id": "fueralosnueves",
+"key": "castoutnines",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y todo del mismo palo.",
+"desc_en": "From the classic solitaires family: two decks and all in suit.",
+"slug_en": "cast-out-nines",
+"solvable": false
+},
+{
+"id": "darwin",
+"key": "darwin",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: mueve montones desordenados y todo del mismo palo.",
+"desc_en": "From the classic Klondike family: move unordered piles and all in suit.",
+"slug_en": "darwin",
+"solvable": false
+},
+{
+"id": "elcoronel",
+"key": "colonel",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y con reserva.",
+"desc_en": "From the Forty Thieves family: two decks and with a reserve.",
+"slug_en": "colonel",
+"solvable": false
+},
+{
+"id": "lasmonedasdediez",
+"key": "dimes",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y todo del mismo palo.",
+"desc_en": "From the classic solitaires family: two decks and all in suit.",
+"slug_en": "dimes",
+"solvable": false
+},
+{
+"id": "losdoses",
+"key": "deuces",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "deuces",
+"solvable": false
+},
+{
+"id": "canfielddoble",
+"key": "doublecanfield",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: dos barajas y con reserva.",
+"desc_en": "From the Canfield family: two decks and with a reserve.",
+"slug_en": "double-canfield",
+"solvable": false
+},
+{
+"id": "almacendoble",
+"key": "doublestorehouse",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: dos barajas y con reserva.",
+"desc_en": "From the Canfield family: two decks and with a reserve.",
+"slug_en": "double-storehouse",
+"solvable": false
+},
+{
+"id": "ochosabajo",
+"key": "eightsdown",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y todo del mismo palo.",
+"desc_en": "From the classic solitaires family: two decks and all in suit.",
+"slug_en": "eights-down",
+"solvable": false
+},
+{
+"id": "cuarentaladronescontresbarajas",
+"key": "fortythieves3",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: all in suit.",
+"slug_en": "forty-thieves-3-decks",
+"solvable": false
+},
+{
+"id": "lascuatroestaciones",
+"key": "fourseasons",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: el palo da igual.",
+"desc_en": "From the classic solitaires family: suits do not matter.",
+"slug_en": "four-seasons",
+"solvable": false
+},
+{
+"id": "malmaison",
+"key": "malmaison",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: all in suit.",
+"slug_en": "malmaison",
+"solvable": false
+},
+{
+"id": "verdesdelincoln",
+"key": "lincolngreens",
+"cat": "soli-golf",
+"desc_es": "De la familia de el Golf: cualquier carta vale y sin huecos nuevos.",
+"desc_en": "From the Golf family: any card goes and no refilling gaps.",
+"slug_en": "lincoln-greens",
+"solvable": false
+},
+{
+"id": "elcuadrangulo",
+"key": "quadrangle",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: dos barajas y todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: two decks and all in suit.",
+"slug_en": "quadrangle",
+"solvable": false
+},
+{
+"id": "elromano",
+"key": "roman",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y con reserva.",
+"desc_en": "From the classic solitaires family: two decks and with a reserve.",
+"slug_en": "roman",
+"solvable": false
+},
+{
+"id": "rueil",
+"key": "rueil",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: all in suit.",
+"slug_en": "rueil",
+"solvable": false
+},
+{
+"id": "sesentaladrones",
+"key": "sixtythieves",
+"cat": "soli-ladrones",
+"desc_es": "De la familia de los Cuarenta ladrones: todo del mismo palo.",
+"desc_en": "From the Forty Thieves family: all in suit.",
+"slug_en": "sixty-thieves",
+"solvable": false
+},
+{
+"id": "signora",
+"key": "signora",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y con reserva.",
+"desc_en": "From the classic solitaires family: two decks and with a reserve.",
+"slug_en": "signora",
+"solvable": false
+},
+{
+"id": "lostresosos",
+"key": "threebears",
+"cat": "soli-klondike",
+"desc_es": "De la familia de el solitario clásico: todo del mismo palo y 13 montones.",
+"desc_en": "From the classic Klondike family: all in suit and 13 piles.",
+"slug_en": "three-bears",
+"solvable": false
+},
+{
+"id": "canfieldtriple",
+"key": "triplecanfield",
+"cat": "soli-canfield",
+"desc_es": "De la familia de Canfield: con reserva.",
+"desc_en": "From the Canfield family: with a reserve.",
+"slug_en": "triple-canfield",
+"solvable": false
+},
+{
+"id": "intercambiotriple",
+"key": "tripleinterchange",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: todo del mismo palo.",
+"desc_en": "From the classic solitaires family: all in suit.",
+"slug_en": "triple-interchange",
+"solvable": false
+},
+{
+"id": "saltarinsol",
+"key": "skippy",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y cuatro celdas.",
+"desc_en": "From the classic solitaires family: two decks and four cells.",
+"slug_en": "skippy",
+"solvable": false
+},
+{
+"id": "elbosque",
+"key": "wood",
+"cat": "soli-otros",
+"desc_es": "De la familia de los solitarios clásicos: dos barajas y con reserva.",
+"desc_en": "From the classic solitaires family: two decks and with a reserve.",
+"slug_en": "wood",
+"solvable": false
 }
 ]
