@@ -47,10 +47,17 @@ jobs:
           ht = bajar('.htaccess') or b''
           nuevo = leer('.htaccess')
           propias = {l.strip() for l in nuevo.splitlines()}
-          ajenas = [l for l in ht.splitlines() if l.strip() and l.strip() not in propias]
-          if ht == nuevo: print('sin cambios .htaccess')
-          elif ajenas: print('.htaccess NO se toca: tiene', len(ajenas), 'lineas que no son de esta web')
-          else: subir(nuevo, '.htaccess'); print('subido .htaccess')
+          # Lo que añade cPanel para elegir la version de PHP se conserva; cualquier otra cosa se respeta y no se toca
+          import re
+          cpanel = re.compile(rb'# php -- BEGIN cPanel-generated handler.*?# php -- END cPanel-generated handler[^\n]*\n?', re.S)
+          bloque = b''.join(cpanel.findall(ht))
+          resto = [l.strip() for l in cpanel.sub(b'', ht).splitlines() if l.strip() and l.strip() not in propias]
+          final = nuevo + (b'\n' + bloque if bloque else b'')
+          if ht == final: print('sin cambios .htaccess')
+          elif resto: print('.htaccess NO se toca; tiene', len(resto), 'lineas de otro origen:', sorted({l.split()[0].decode('latin1')[:25] for l in resto}))
+          else:
+              if ht: subir(ht, 'datos-switch/htaccess-anterior.txt')
+              subir(final, '.htaccess'); print('subido .htaccess, bloque de cPanel conservado:', bool(bloque))
           if viejo != leer('index.php'):
               subir(leer('index.php'), 'index.php')
               print('subido index.php')

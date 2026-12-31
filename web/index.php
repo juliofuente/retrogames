@@ -762,7 +762,7 @@ p{margin:.7em 0;max-width:68ch}
 .cab nav{display:flex;flex-wrap:wrap;gap:0 18px}.cab nav a{color:#fff;text-decoration:none;padding:10px 0}
 .cab nav a:hover{text-decoration:underline;text-underline-offset:5px}
 .cab :focus-visible,.hero :focus-visible{outline-color:var(--etiqueta)}
-.busca{display:flex;flex:1 1 240px;max-width:420px;margin-left:auto}
+.busca{display:flex;flex:1 1 190px;max-width:420px;margin-left:auto}
 .busca input{flex:1;min-width:0;font:inherit;height:44px;padding:0 14px;border:0;border-radius:6px 0 0 6px;background:#fff;color:var(--tinta)}
 .busca button{font:inherit;font-weight:700;height:44px;padding:0 16px;border:0;border-radius:0 6px 6px 0;background:var(--etiqueta);color:var(--tinta);cursor:pointer}
 
