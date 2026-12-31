@@ -22,17 +22,35 @@ def web(u):
     h=pathlib.Path('/tmp/h').read_text(errors='replace').lower()
     fin=b.rstrip()[-12:]
     return c,float(t),len(b),fin,'x-cache-web: hit' in h
-def h(b): return hashlib.sha256(b).hexdigest()[:16]
-MIAS={'2409eaec85ad60b6','3334e88c50786f8f','61fa047f4b5dfe82','1d7afa88815188ac','5ba52e106fc9501e'}
-N='copias_seguridad/index-20261231.php.txt'
-if h(bajar(N) or b'')!='2409eaec85ad60b6': sys.exit('La copia no esta bien; no se borra nada')
-C='.htcopia-index-20261231'
-for n in (C,C+'.subida.bak','index-anterior.bak','index-anterior.bak.subida.bak','index.php.subida.bak','web.php.subida.bak'):
-    x=bajar(n)
-    if x is None: print('no existe',n); continue
-    if h(x) not in MIAS: print('NO es mio, no se toca',n); continue
-    curl(D,'-o','/dev/null','-Q','-DELE '+n)      # el guion: tras entrar en la carpeta
-    print('retirado',n,bajar(n) is None,'web:',web('/'+n)[0])
-print('copia:',h(bajar(N))=='2409eaec85ad60b6','web:',web('/'+N)[0])
-print({n:h(bajar(n)) for n in('index.php','web.php')})
-for u in ('/','/ofertas-cerca-de-mi/madrid','/codigos-descuento/shein','/ofertas-amazon'): r=web(u); print(u,r[0],round(r[1]*1000),'ms','CACHE' if r[4] else '')
+import re
+C='copias_seguridad/'
+viejo=bajar('.htaccess')
+if not viejo: sys.exit('No se puede leer .htaccess; no se cambia nada')
+t=viejo.decode('utf-8')
+def bloque(patron): return '<FilesMatch "'+patron+'">\n  <IfModule mod_authz_core.c>\n    Require all denied\n  </IfModule>\n  <IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n  </IfModule>\n</FilesMatch>'
+MALO=r'\s*<IfModule mod_authz_core\.c>Require all denied</IfModule>\s*<IfModule !mod_authz_core\.c>Order allow,deny\s*Deny from all</IfModule>\s*</FilesMatch>'
+n=0
+for cab,pat in ((r'\.(db|sqlite|sqlite3|log|bak|sql)$', r'\.(db|sqlite|sqlite3|log|bak|sql)(-journal|-wal|-shm|\.[0-9]+)?$'),(r'^(cupones_debug\.html|cache_ofertas\.json)$',)*2):
+    t,k=re.subn(re.escape('<FilesMatch "'+cab+'">')+MALO,lambda m:bloque(pat),t); n+=k
+if n!=2: sys.exit(f'Las reglas no son las esperadas ({n}); no se cambia nada')
+nuevo=t.encode('utf-8')
+def pon(d,f):
+    pathlib.Path('/tmp/x').write_bytes(d); return curl(D+f,'-T','/tmp/x').returncode==0 and bajar(f)==d
+def cambia(d):
+    if not pon(d,C+'htaccess-nuevo.txt'): return False
+    curl(D,'-o','/dev/null','-Q','-RNFR '+C+'htaccess-nuevo.txt','-Q','-RNTO .htaccess')
+    return bajar('.htaccess')==d or pon(d,'.htaccess')
+if not pon(viejo,C+'htaccess-20261231.txt'): sys.exit('No se pudo guardar la copia; no se cambia nada')
+print('copia de .htaccess guardada e identica')
+SI=['/','/codigos-descuento/shein','/ofertas-amazon','/ofertas-cerca-de-mi/madrid','/robots.txt','/ads.txt','/icon-192.png','/sw.js','/sitemap.xml']
+antes={u:web(u)[0] for u in SI}
+ok=cambia(nuevo); time.sleep(4)
+def cod(u): return web(u+'?v='+str(int(time.time())))[0]
+mal=[] if ok else ['subida']
+for u in SI:
+    c=web(u)[0]; print(antes[u],'->',c,u)
+    if c!=antes[u]: mal.append(u)
+if mal: print('FALLO',mal,'restaurado:',cambia(viejo)); sys.exit(1)
+cer={u:(web(u)[0],cod(u)) for u in ('/cupones.db','/centros.db','/chollos.db','/daemon.log','/daemon.log.1','/chollometro.log','/cache_ofertas.json','/cupones_debug.html')}
+print('cerrados:',cer)
+print('HECHO')
