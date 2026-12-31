@@ -36,4 +36,12 @@ jobs:
                   try: f.voidcmd('TYPE I'); return f.size(x)
                   except ftplib.all_errors: return None
               print('ruta', n, 'SI index.php:', tam('index.php'), 'config.local.php:', tam('config.local.php') is not None, 'htaccess:', tam('.htaccess'))
+          for r in ['microblog', '/microblog', '/home/correote/microblog', '.']:
+              try:
+                  f.cwd(ini); f.cwd(r); f.voidcmd('TYPE I')
+                  def hay(x):
+                      try: f.size(x); return True
+                      except ftplib.all_errors: return False
+                  print('carpeta de juegosboom', r, 'SI, con cms.php:', hay('cms.php'), 'estado de subida:', hay('.ftp-deploy-sync-state-v2.json'))
+              except ftplib.all_errors as e: print('carpeta de juegosboom', r, 'NO', str(e)[:3])
           f.quit()
