@@ -17,7 +17,7 @@
       segs(S) {
         DIV.forEach(([x, y], i) => { S('d' + i, x, y, '🤿', 16, { flip: false }); });
         S('bag', 162, 88, '💰', 10); S('grab', 180, 98, '✨', 9); S('home', 24, 20, '💰', 9);
-        TP.forEach((pts, n) => pts.forEach(([x, y], j) => S('t' + n + '_' + j, x, y, '', 0, { draw(ctx, cx, cy, k, color, hd) { ctx.fillStyle = hd ? '#e64980' : color; ctx.beginPath(); ctx.arc(cx, cy, (4.2 - j * 0.5) * k, 0, 7); ctx.fill(); } })));
+        TP.forEach((pts, n) => pts.forEach(([x, y], j) => S('t' + n + '_' + j, x, y, '', 0, { draw(ctx, cx, cy, k, color, hd) { const r = (4.2 - j * 0.5) * k, b = Math.max(1, r / 2.2); if (hd) { ctx.fillStyle = '#5c1a33'; blob(ctx, cx, cy, r + b, b); ctx.fillStyle = '#f06595'; blob(ctx, cx, cy, r, b); ctx.fillStyle = '#ffc9de'; ctx.fillRect(Math.round(cx - r / 2), Math.round(cy - r / 2), b, b); } else { ctx.fillStyle = color; blob(ctx, cx, cy, r, b); } } })));
         S('eat', DIV[3][0], DIV[3][1] - 12, '😱', 9);
       },
       decor(V, hd) {
@@ -61,5 +61,7 @@
     id: 'pulpo', title: 'El pulpo', emoji: '🐙', color: '#ff922b', origin: 'Octopus (Game & Watch, 1981)',
     help: 'Baja de la barca al tesoro hundido con <b>▶</b>. Allí, cada <b>▶</b> mete una moneda de oro en la bolsa. Vuelve arriba con <b>◀</b> para guardarla: los puntos solo cuentan al llegar a la barca. El pulpo estira y encoge sus cuatro brazos: si uno llega al sitio donde estás, te atrapa. Con tres sustos se acaba. El interruptor <b>LCD ⇄ HD</b> cambia el aspecto.',
   });
+  // un círculo de cuadritos, para que vaya a juego con los sprites pixelados
+  function blob(ctx, cx, cy, r, b) { for (let y = -r; y <= r; y += b) for (let x = -r; x <= r; x += b) if (x * x + y * y <= r * r) ctx.fillRect(Math.round(cx + x - b / 2), Math.round(cy + y - b / 2), Math.ceil(b), Math.ceil(b)); }
   function check(s, g) { if (s.pos >= 1 && s.pos <= 4 && s.len[s.pos - 1] >= TMAX[s.pos - 1]) L.miss(s, g, ['d' + s.pos, 'eat']); }
 })();

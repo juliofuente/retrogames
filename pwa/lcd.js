@@ -19,11 +19,14 @@
   const INK = '#1c2614', GLASS = ['#c9d3a6', '#b4c08e'];
   const sil = new Map();   // siluetas de los emojis (para el cristal líquido)
   function silhouette(e, px, color, flip) {
-    const k = e + '|' + px + '|' + color + '|' + (flip ? 1 : 0); let c = sil.get(k); if (c) return c;
-    const S = Math.ceil(px * 1.5); c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
-    if (flip) { x.translate(S, 0); x.scale(-1, 1); }
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = px + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.fillText(e, S / 2, S / 2 + px * 0.06);
-    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, S, S);
+    const k = e + '|' + px + '|' + color + '|' + (flip ? 1 : 0) + '|' + (A.pixel ? 1 : 0); let c = sil.get(k); if (c) return c;
+    const S = Math.ceil(px * 1.5), d = A.dpr || 1; c = document.createElement('canvas'); c.width = c.height = Math.ceil(S * d); c.lw = S; const x = c.getContext('2d'); x.scale(d, d);
+    if (A.pixel) { x.imageSmoothingEnabled = false; A.emoji(x, e, S / 2, S / 2, px, flip ? { flip: true } : null); }   // del sprite pixelado: cuadritos, como un cristal de puntos
+    else {
+      if (flip) { x.translate(S, 0); x.scale(-1, 1); }
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = px + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.fillText(e, S / 2, S / 2 + px * 0.06);
+    }
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
     if (sil.size > 900) sil.clear(); sil.set(k, c); return c;
   }
   const DIG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', ' ': '' };
@@ -42,7 +45,7 @@
     else if (n === 'move') A.tone(2200, 0.012, 'square', 0.03);
     else if (n === 'miss') { for (let i = 0; i < 4; i++) A.tone(440, 0.12, 'square', 0.08, 0, i * 0.22); }
     else if (n === 'big') { [0, 4, 7, 12].forEach((k, i) => A.tone(880 * Math.pow(2, k / 12), 0.08, 'square', 0.06, 0, i * 0.07)); }
-    else if (n === 'switch') { A.tone(300, 0.06, 'triangle', 0.08, 500); }
+    else if (n === 'switch') { A.noise(0.5, 0.16, 0); A.tone(60, 0.5, 'sawtooth', 0.04); A.tone(15600 / 4, 0.4, 'sine', 0.015); }
   }
 
   A.lcd = function (G) {
@@ -84,7 +87,7 @@
         k, ctx, hd,
         line(x1, y1, x2, y2, w = 1, c) { ctx.strokeStyle = c || color; ctx.lineWidth = w * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(vx(s, x1), vy(s, y1)); ctx.lineTo(vx(s, x2), vy(s, y2)); ctx.stroke(); },
         rect(x, y, w, h, c, r = 0) { ctx.fillStyle = c || color; if (r) { A.rr(ctx, vx(s, x), vy(s, y), w * k, h * k, r * k); ctx.fill(); } else ctx.fillRect(vx(s, x), vy(s, y), w * k, h * k); },
-        emoji(e, x, y, size, alpha = 1, o) { ctx.globalAlpha = alpha; if (hd) A.emoji(ctx, e, vx(s, x), vy(s, y), size * k, Object.assign({ smooth: true }, o)); else { const im = silhouette(e, Math.round(size * k), color, o && o.flip); ctx.drawImage(im, vx(s, x) - im.width / 2, vy(s, y) - im.height / 2); } ctx.globalAlpha = 1; },
+        emoji(e, x, y, size, alpha = 1, o) { ctx.globalAlpha = alpha; if (hd) A.emoji(ctx, e, vx(s, x), vy(s, y), size * k, o || null); else { const im = silhouette(e, Math.round(size * k), color, o && o.flip); ctx.drawImage(im, vx(s, x) - im.lw / 2, vy(s, y) - im.lw / 2, im.lw, im.lw); } ctx.globalAlpha = 1; },
         text(t, x, y, size, c, al = 'center') { A.txt(ctx, A.L(t), vx(s, x), vy(s, y), size * k, c || color, al, 900); },
         grad(c1, c2, y0 = 0, y1 = VH) { const gr = ctx.createLinearGradient(0, vy(s, y0), 0, vy(s, y1)); gr.addColorStop(0, c1); gr.addColorStop(1, c2); return gr; },
       };
@@ -96,15 +99,15 @@
         const pop = s.pop.get(sg.id); let sc = 1; if (pop != null) { const a = (s.rt - pop) / 0.14; if (a < 1) sc = 1 + 0.16 * (1 - a); }
         if (sg.draw) { ctx.save(); sg.draw(ctx, x, y, k * sc, null, true); ctx.restore(); return; }
         ctx.save(); if (sg.rot) { ctx.translate(x, y); ctx.rotate(sg.rot); ctx.translate(-x, -y); }
-        A.emoji(ctx, sg.hd || sg.e, x, y, px * sc, { smooth: true, flip: sg.flip }); ctx.restore(); return;
+        A.emoji(ctx, sg.hd || sg.e, x, y, px * sc, { flip: sg.flip }); ctx.restore(); return;
       }
       const col = on ? INK : 'rgba(28,38,20,.075)';
       if (sg.draw) { ctx.save(); if (on) { ctx.globalAlpha = 0.16; sg.draw(ctx, x + 1.6, y + 2, k, INK, false); ctx.globalAlpha = 1; } sg.draw(ctx, x, y, k, col, false); ctx.restore(); return; }
       const im = silhouette(sg.e, px, on ? INK : '#1c2614', sg.flip);
       ctx.save(); if (sg.rot) { ctx.translate(x, y); ctx.rotate(sg.rot); ctx.translate(-x, -y); }
-      if (on) { ctx.globalAlpha = 0.16; ctx.drawImage(im, x - im.width / 2 + 1.6, y - im.height / 2 + 2); ctx.globalAlpha = 0.93; }   // la sombra del cristal líquido
+      if (on) { ctx.globalAlpha = 0.16; ctx.drawImage(im, x - im.lw / 2 + 1.6, y - im.lw / 2 + 2, im.lw, im.lw); ctx.globalAlpha = 0.93; }   // la sombra del cristal líquido
       else ctx.globalAlpha = 0.075;
-      ctx.drawImage(im, x - im.width / 2, y - im.height / 2); ctx.restore();
+      ctx.drawImage(im, x - im.lw / 2, y - im.lw / 2, im.lw, im.lw); ctx.restore();
     }
     function press(g, id, real) {
       const s = g.s; if (g.state !== 'play' || s.freeze > 0) return;
@@ -117,7 +120,7 @@
     L.miss = (s, g, ids) => { if (s.freeze > 0) return; s.freeze = 1.6; s.missIds = ids || []; s.misses++; beep('miss'); };
     function newLevel(g) { const s = g.s; s.pts = 0; s.misses = 0; s.freeze = 0; s.acc = 0; s.missIds = []; s.won = false; G.init(s, g); }
     const def = {
-      pixel: false, pad: false, lives: 3, levels: 0, cap: G.cap || 30, font: 'mono',
+      pad: false, lives: 3, levels: 0, cap: G.cap || 30, font: 'mono',
       setup(g) {
         let vw = 0; try { vw = +localStorage.getItem('lcd_view') || 0; } catch (e) {}
         g.s = { vw: SHOT ? 0 : vw, flip: 0, rt: 0, segs: [], byId: {}, flash: {}, pop: new Map(), lastLit: '' };
@@ -128,7 +131,7 @@
       update(g, dt) {
         const s = g.s; s.rt += dt;
         if (REC) { const want = Math.floor(s.rt / 7) % 2; if (want !== s.vw && !s.flip) { s.flip = 0.0001; s.flipTo = want; beep('switch'); } }   // los vídeos: una vista y otra
-        if (s.flip) { s.flip += dt / 0.34; if (s.flip >= 0.5 && s.vw !== s.flipTo) s.vw = s.flipTo; if (s.flip >= 1) s.flip = 0; }
+        if (s.flip) { s.flip += dt / 0.55; if (s.flip >= 0.5 && s.vw !== s.flipTo) s.vw = s.flipTo; if (s.flip >= 1) s.flip = 0; }
         for (const k in s.flash) if ((s.flash[k] -= dt) <= 0) delete s.flash[k];
         if (s.won) return;
         if (s.freeze > 0) {
@@ -166,13 +169,14 @@
       },
       draw(g, ctx) {
         const s = g.s, D = s.D; if (!D) return;
-        const hd = s.vw === 1, fl = s.flip ? Math.abs(Math.cos(s.flip * Math.PI)) : 1;
+        const hd = s.vw === 1, fl = 1;
         // fondo de la habitación
         const bg = ctx.createLinearGradient(0, 0, 0, g.H); bg.addColorStop(0, hd ? '#1b1f3a' : '#3a2f28'); bg.addColorStop(1, hd ? '#0b0d1c' : '#1d1612'); ctx.fillStyle = bg; ctx.fillRect(0, 0, g.W, g.H);
         ctx.save(); ctx.translate(g.W / 2, D.y + D.h / 2); ctx.scale(Math.max(0.02, fl), 1); ctx.translate(-g.W / 2, -(D.y + D.h / 2));
         if (hd) drawHD(g, ctx, s, D); else drawClassic(g, ctx, s, D);
         ctx.restore();
         drawSwitch(ctx, s, D.sw0, hd);
+        if (s.flip) staticFx(g, ctx, s, D);
       },
     };
     function litSet(s) { const on = new Set(G.lit(s)); if (s.freeze > 0 && s.missIds.length && Math.floor(s.freeze * 5) % 2 === 0) for (const id of s.missIds) on.delete(id); else if (s.freeze > 0) for (const id of s.missIds) on.add(id); return on; }
@@ -255,6 +259,31 @@
       ctx.restore();
       drawButtons(ctx, s, D, true);
     }
+    /* el cambio de vista: interferencia de tele vieja (nieve, franjas que se desplazan, una barra que baja y algo de color) */
+    const NOISE = [];
+    function noiseTile() {
+      if (NOISE.length < 4) { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const x = c.getContext('2d'), im = x.createImageData(160, 120);
+        for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+        x.putImageData(im, 0, 0); NOISE.push(c); }
+      return NOISE[Math.floor(Math.random() * NOISE.length)];
+    }
+    function staticFx(g, ctx, s, D) {
+      const a = Math.sin(Math.PI * Math.min(1, s.flip)), cv = ctx.canvas, dpr = A.dpr;
+      const x0 = D.x - 6, y0 = D.y - 6, w = D.w + 12, h = D.h + 12;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // franjas horizontales desplazadas (la imagen «se rompe»)
+      const n = 3 + Math.floor(a * 9);
+      for (let i = 0; i < n; i++) { const sy = (y0 + Math.random() * h) * dpr, sh = (4 + Math.random() * 26) * dpr, off = (Math.random() - 0.5) * 70 * a * dpr; try { ctx.drawImage(cv, x0 * dpr, sy, w * dpr, sh, x0 * dpr + off, sy, w * dpr, sh); } catch (e) {} }
+      ctx.restore();
+      ctx.save(); ctx.beginPath(); A.rr(ctx, x0, y0, w, h, 22); ctx.clip();
+      // nieve
+      ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.15 + 0.75 * a; ctx.drawImage(noiseTile(), x0, y0, w, h);
+      // barra clara que baja y líneas de barrido
+      ctx.globalAlpha = 0.35 * a; const by = y0 + ((s.flip * 2.3) % 1) * h; const gr = ctx.createLinearGradient(0, by - 40, 0, by + 40); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = gr; ctx.fillRect(x0, by - 40, w, 80);
+      ctx.globalAlpha = 0.25 * a; ctx.fillStyle = '#000'; for (let yy = y0; yy < y0 + h; yy += 3) ctx.fillRect(x0, yy, w, 1);
+      ctx.globalAlpha = 0.18 * a; ctx.fillStyle = Math.random() < 0.5 ? '#ff2d6f' : '#2de1ff'; ctx.fillRect(x0, y0, w, h);
+      ctx.restore();
+    }
     function drawSwitch(ctx, s, w, hd) {
       const t = s.flip ? (s.flipTo ? s.flip : 1 - s.flip) : s.vw, r = w.h / 2;
       ctx.fillStyle = 'rgba(0,0,0,.45)'; A.rr(ctx, w.x, w.y, w.w, w.h, r); ctx.fill();
@@ -269,7 +298,7 @@
   const L0 = A.lcd.L = {};
   L0.beep = beep; L0.VW = VW; L0.VH = VH;
   /* un emoji dentro de un segmento dibujado a mano: silueta en la clásica, a color en la moderna */
-  L0.icon = (ctx, e, x, y, px, color, hd, flip) => { px = Math.max(4, Math.round(px)); if (hd) A.emoji(ctx, e, x, y, px, { smooth: true, flip }); else { const im = silhouette(e, px, color, flip); ctx.drawImage(im, x - im.width / 2, y - im.height / 2); } };
+  L0.icon = (ctx, e, x, y, px, color, hd, flip) => { px = Math.max(4, Math.round(px)); if (hd) A.emoji(ctx, e, x, y, px, { flip }); else { const im = silhouette(e, px, color, flip); ctx.drawImage(im, x - im.lw / 2, y - im.lw / 2, im.lw, im.lw); } };
   /* puntos de una trayectoria en arco (de a a b, con la cima en «peak»): n pasos */
   L0.arc = (ax, ay, bx, by, peak, n) => { const o = []; for (let i = 0; i <= n; i++) { const t = i / n; o.push([ax + (bx - ax) * t, ay + (by - ay) * t - 4 * (Math.min(ay, by) - peak) * t * (1 - t)]); } return o; };
 })();
