@@ -1,8 +1,9 @@
 <?php
 /**
- * Web de ofertas de Nintendo Switch / Switch 2 (eShop) y PS5 / PS4 (PlayStation Store), España. PHP 8 + SQLite.
+ * Web de ofertas de Nintendo Switch / Switch 2 (eShop) y PS5 / PS4 (PlayStation Store) y Steam, España. PHP 8 + SQLite.
  *
- *   /                      listado con filtros
+ *   /                      portada con lo mejor de cada plataforma
+ *   /nintendo-switch  /ps5  /steam   portada de cada una, con filtros
  *   /juego/titulo-ID       ficha
  *   /genero/x  /edad/7  /jugadores/4  /precio/10  /switch  /switch-2
  *   /rss  /rss/ofertas  /rss/demos   novedades en RSS (admite los mismos filtros y ?n=200)
@@ -39,8 +40,16 @@ $CFG = [
     'ps'              => true,      // ofertas de PS5 y PS4; false para quitarlas
     'ps_max'          => 4000,      // hasta qué puesto de la lista de ofertas se lee
     'ps_horas_sync'   => 6,
+    'ps_max_demos'    => 1500,
+    'steam'           => true,      // ofertas de Steam; false para quitarlas
+    'steam_max'       => 2500,      // cuántas ofertas se leen, de más a menos relevantes
+    'steam_max_demos' => 400,
+    'steam_horas_sync'=> 6,
     // Direcciones (no hace falta tocarlas)
     'ps_categoria'    => '3f772501-f6f8-49b7-abac-874a88ca4897', // "Todas las ofertas"
+    'ps_categoria_demos' => '95601a70-7564-4771-b305-0283fe3593e4', // "Demos"
+    'url_steam'       => 'https://store.steampowered.com',
+    'url_steam_web'   => 'https://store.steampowered.com',
     'ps_hash'         => '9845afc0dbaab4965f6563fffc703f588c8e76792000e8610843b8d3ee9c4c09',
     'url_ps_api'      => 'https://web.np.playstation.com/api/graphql/v1/op',
     'url_ps_web'      => 'https://store.playstation.com/es-es',
@@ -95,7 +104,7 @@ const IGUALES = ['Deporte' => 'Deportes', 'Puzzle' => 'Puzle', 'Puzles' => 'Puzl
 function actualizarBd(PDO $db): void
 {
     $v = (int) $db->query('PRAGMA user_version')->fetchColumn();
-    if ($v >= 5) return;
+    if ($v >= 6) return;
     $col = function (string $c) use ($db) {
         try {
             $db->exec("ALTER TABLE juegos ADD COLUMN $c");
@@ -122,12 +131,19 @@ function actualizarBd(PDO $db): void
     // Versión 4: PlayStation. ref = identificador del producto en su tienda
     $col('ref TEXT');
     $col('detalle_ts INTEGER DEFAULT 0');
-    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS i_ref ON juegos(ref); CREATE INDEX IF NOT EXISTS i_igdb ON juegos(igdb_id); PRAGMA user_version=5;');
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS i_ref ON juegos(ref); CREATE INDEX IF NOT EXISTS i_igdb ON juegos(igdb_id); ');
     if ($v === 4) {
         // Versión 5: géneros sin repetir y fichas de PlayStation que se quedaron sin edad
         $db->exec("UPDATE juegos SET detalle_ts=0 WHERE ref IS NOT NULL AND edad IS NULL");
         foreach (IGUALES as $de => $a) $db->exec("UPDATE juegos SET generos=trim(replace('|'||generos||'|', '|$de|', '|$a|'), '|') WHERE ref IS NOT NULL AND instr('|'||generos||'|', '|$de|')");
     }
+    // Versión 6: demos de PlayStation, Steam. clave = título normalizado, para juntar demos y juegos
+    foreach (['demo_url TEXT', 'demo_origen TEXT', 'demo_ts INTEGER DEFAULT 0', "modos TEXT DEFAULT ''", 'clave TEXT'] as $c) $col($c);
+    $db->sqliteCreateFunction('normal', fn($t) => normal((string) $t), 1);
+    $db->exec("UPDATE juegos SET clave=normal(titulo) WHERE ref IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS i_clave ON juegos(clave);
+        UPDATE juegos SET ficha_ts=0 WHERE ref IS NOT NULL AND edad IS NULL;
+        PRAGMA user_version=6;");
 }
 
 function meta(string $k, $v = null)
@@ -368,6 +384,22 @@ function elegirTrailer(array $videos): ?string
     return $mejor;
 }
 
+/** Edad PEGI según IGDB, con el formato nuevo (organization y rating_category) o el antiguo (category y rating) */
+function edadIgdb(array $l): ?int
+{
+    foreach ($l as $a) {
+        if (!is_array($a)) continue;
+        $org = $a['organization'] ?? $a['category'] ?? 0;
+        if ((int) (is_array($org) ? $org['id'] ?? 0 : $org) !== 2) continue;
+        $c = $a['rating_category'] ?? null;
+        $t = strtolower((string) (is_array($c) ? $c['rating'] ?? '' : ''));
+        $r = ['three' => 3, 'seven' => 7, 'twelve' => 12, 'sixteen' => 16, 'eighteen' => 18][$t] ?? (int) preg_replace('/\D/', '', $t);
+        if (!$r) $r = [1 => 3, 2 => 7, 3 => 12, 4 => 16, 5 => 18][$a['rating'] ?? 0] ?? 0;
+        if (in_array($r, [3, 7, 12, 16, 18], true)) return $r;
+    }
+    return null;
+}
+
 /** Géneros de IGDB en español, para los juegos cuya tienda no los diga */
 function generosIgdb(array $l): string
 {
@@ -388,19 +420,28 @@ function fichas(int $limite): void
     $s = db()->prepare('SELECT id,titulo,consola,generos FROM juegos WHERE activa=1 AND (precio_oferta IS NOT NULL OR demo=1) AND
         ficha_ts < CASE WHEN igdb_id IS NULL THEN ? ELSE ? END ORDER BY ficha_ts>0, ranking LIMIT 200');
     $s->execute([time() - 14 * 86400, time() - 30 * 86400]);
-    $act = db()->prepare("UPDATE juegos SET nota=?,nota_votos=?,nota_critica=?,igdb_id=?,igdb_nombre=?,
+    $act = db()->prepare("UPDATE juegos SET nota=CASE WHEN consola=9 THEN nota ELSE ? END,nota_votos=CASE WHEN consola=9 THEN nota_votos ELSE ? END,nota_critica=?,igdb_id=?,igdb_nombre=?,
+        edad=COALESCE(edad,?),
         generos=CASE WHEN generos='' THEN ? ELSE generos END, trailer=COALESCE(?,trailer), trailer_origen=CASE WHEN ? IS NULL THEN trailer_origen ELSE 'igdb' END,
         ficha_ts=? WHERE id=?");
     $n = $ok = 0;
     foreach ($s->fetchAll() as $g) {
         if (time() >= $limite) break;
         $ps = $g['consola'] >= 4;
+        $plats = ['switch' => '130,508', 'ps5' => '167,48', 'steam' => '6'][platDe($g['consola'])];
         if ($ps) $g['titulo'] = sinEdicion($g['titulo']);
         $q = str_replace(['\\', '"'], ['', ''], limpiar($g['titulo']));
-        [$cod, $j] = pedir($CFG['url_igdb'],
+        $pide = fn(string $mas) => pedir($CFG['url_igdb'],
             "search \"$q\"; fields name,alternative_names.name,total_rating,total_rating_count,"
-            . "aggregated_rating,videos.video_id,videos.name,genres.name; where platforms = (" . ($ps ? '167,48' : '130,508') . '); limit 15;',
+            . "aggregated_rating,videos.video_id,videos.name,genres.name$mas; where platforms = ($plats); limit 15;",
             ["Client-ID: {$CFG['igdb_id']}", "Authorization: Bearer $token", 'Content-Type: text/plain']);
+        $edades = meta('igdb_sin_edad') ? '' : ',age_ratings.*,age_ratings.rating_category.*';
+        [$cod, $j] = $pide($edades);
+        if ($cod === 400 && $edades !== '') { // si IGDB cambia esos campos, se sigue sin ellos
+            usleep(280000);
+            [$cod, $j] = $pide('');
+            if ($cod === 200) meta('igdb_sin_edad', 1);
+        }
         usleep(280000); // límite de IGDB: 4 peticiones por segundo
         if ($cod === 401) meta('igdb_caduca', 0);
         if ($cod !== 200 || !is_array($j)) {
@@ -421,7 +462,7 @@ function fichas(int $limite): void
         }
         $t = $mejor ? elegirTrailer($mejor['videos'] ?? []) : null;
         $act->execute([$mejor['total_rating'] ?? null, $mejor['total_rating_count'] ?? null,
-            $mejor['aggregated_rating'] ?? null, $mejor['id'] ?? null, $mejor['name'] ?? null, $ps ? generosIgdb($mejor['genres'] ?? []) : '',
+            $mejor['aggregated_rating'] ?? null, $mejor['id'] ?? null, $mejor['name'] ?? null, edadIgdb($mejor['age_ratings'] ?? []), $ps ? generosIgdb($mejor['genres'] ?? []) : '',
             $t, $t, time(), $g['id']]);
         $n++;
         if ($mejor) $ok++;
@@ -445,7 +486,7 @@ function youtube(int $limite): void
         if ($usadas >= $CFG['youtube_por_dia'] || time() >= $limite) break;
         [$cod, $j] = pedir($CFG['url_youtube'] . '?' . http_build_query([
             'part' => 'snippet', 'type' => 'video', 'videoEmbeddable' => 'true', 'maxResults' => 5,
-            'q' => limpiar($g['titulo']) . ($g['consola'] >= 4 ? ' PS5 trailer' : ' Nintendo Switch trailer'), 'key' => $CFG['youtube_key'],
+            'q' => limpiar($g['titulo']) . ['switch' => ' Nintendo Switch trailer', 'ps5' => ' PS5 trailer', 'steam' => ' PC trailer'][platDe($g['consola'])], 'key' => $CFG['youtube_key'],
         ]));
         meta($dia, ++$usadas);
         if ($cod !== 200) {
@@ -467,7 +508,137 @@ function youtube(int $limite): void
     }
 }
 
-/* ------------------------------------------------- 4. PlayStation Store */
+/* ------------------------------ 4. PlayStation y Steam: parte común */
+
+/**
+ * Recorre una lista por tandas; si no da tiempo, sigue en la próxima llamada.
+ * $pagina($desde) devuelve [filas, total, siguiente] o null si la tienda falla; $guardar($fila, $puesto, $base) la apunta.
+ */
+function recorrer(string $k, string $nombre, int $max, float $horas, int $limite, callable $pagina, callable $guardar, callable $final): void
+{
+    $sigue = meta("{$k}_desde");
+    $sigue = $sigue === null || $sigue === '' ? null : (int) $sigue;
+    if ($sigue === null && time() - (int) meta("{$k}_sync") < $horas * 3600) return;
+    if (time() - (int) meta("{$k}_fallo") < 1800) { // tras un fallo, no insistir
+        registro("$nombre: en pausa hasta las " . date('H:i', (int) meta("{$k}_fallo") + 1800) . '. Último error: ' . meta("{$k}_error"));
+        return;
+    }
+    if ($sigue === null) {
+        meta("{$k}_antes", (int) meta("{$k}_ciclo"));
+        meta("{$k}_ciclo", time());
+        $sigue = 0;
+    }
+    $base = (bool) meta("{$k}_base"); // en la primera carga no se sabe cuándo empezó cada cosa
+    $n = 0;
+    do {
+        $r = $pagina($sigue);
+        if (!$r) {
+            meta("{$k}_fallo", time());
+            return; // no se desactiva nada: un fallo no debe vaciar el listado
+        }
+        [$l, $total, $prox] = $r;
+        db()->beginTransaction();
+        foreach (array_values($l) as $i => $f) if ($guardar($f, $sigue + $i + 1, $base)) $n++;
+        $sigue = $prox;
+        $fin = !$l || $sigue >= $total || $sigue >= $max;
+        meta("{$k}_desde", $fin ? '' : $sigue);
+        if ($fin) {
+            // Lo que falte en dos recorridos seguidos ya no está (en uno solo puede ser que cambiara de página)
+            $final((int) meta("{$k}_antes"));
+            meta("{$k}_sync", time());
+            meta("{$k}_base", 1);
+        }
+        db()->commit();
+        usleep(500000);
+    } while (!$fin && time() < $limite);
+    registro("$nombre: $n leídas" . ($fin ? '' : " (va por la $sigue de " . min($total, $max) . ', sigue en la próxima llamada)'));
+}
+
+function idNuevo(): string
+{
+    return (string) (max(90000000, (int) db()->query('SELECT MAX(CAST(id AS INTEGER)) FROM juegos WHERE ref IS NOT NULL')->fetchColumn()) + 1);
+}
+
+/** Apunta una oferta de PlayStation o Steam */
+function guardarOferta(array $o, bool $base): bool
+{
+    static $ya, $ins, $act, $his;
+    $ya ??= db()->prepare('SELECT id,precio_oferta,visto_ts,oferta_inicio FROM juegos WHERE ref=?');
+    $ins ??= db()->prepare("INSERT INTO juegos (id,ref,titulo,url,consola,editor,resumen,imagen,imagen_cuadrada,generos,idiomas,ranking,nsuids,demo,activa,
+        precio,precio_oferta,descuento,oferta_inicio,precio_ts,visto_ts,lanzamiento,nota,nota_votos,clave) VALUES (?,?,?,?,?,'','',?,?,'','',?,'',0,1,?,?,?,?,?,?,?,?,?,?)");
+    // Si cambia el precio, se vuelve a leer la ficha
+    $act ??= db()->prepare('UPDATE juegos SET titulo=?,url=?,consola=?,imagen=CASE WHEN CAST(? AS INTEGER)=1 AND detalle_ts>0 THEN imagen ELSE ? END,imagen_cuadrada=?,ranking=?,activa=1,
+        precio=?,precio_oferta=?,descuento=?,oferta_inicio=?,oferta_fin=CASE WHEN CAST(? AS INTEGER)=1 THEN NULL ELSE oferta_fin END,
+        detalle_ts=CASE WHEN CAST(? AS INTEGER)=1 THEN 0 ELSE detalle_ts END,precio_ts=?,visto_ts=?,lanzamiento=COALESCE(lanzamiento,?),
+        nota=COALESCE(?,nota),nota_votos=COALESCE(?,nota_votos),clave=? WHERE id=?');
+    $his ??= db()->prepare('INSERT OR REPLACE INTO historial VALUES (?,?,CAST(? AS REAL))');
+    $dto = (int) round(100 - $o['of'] * 100 / $o['re']);
+    $ahora = time();
+    $ya->execute([$o['ref']]);
+    $v = $ya->fetch();
+    $ya->closeCursor();
+    // Es la misma promoción si no ha cambiado el precio y se ha visto hace poco
+    $misma = $v && $v['precio_oferta'] !== null && abs((float) $v['precio_oferta'] - $o['of']) < .005 && $v['visto_ts'] > $ahora - 7 * 86400;
+    $ini = $misma ? $v['oferta_inicio'] : ($base ? gmdate('Y-m-d\TH:i:s\Z', $ahora) : null);
+    $nota = [$o['lanz'] ?? null, $o['nota'] ?? null, $o['votos'] ?? null];
+    $cambia = $misma ? 0 : 1;
+    // La imagen del listado de Steam es pequeña: si ya se leyó la ficha, se deja la buena
+    if ($v) $act->execute([$o['titulo'], $o['url'], $o['cons'], $o['cons'] === 9 ? 1 : 0, $o['img'], $o['cuad'], $o['rank'], $o['re'], $o['of'], $dto, $ini, $cambia, $cambia, $ahora, $ahora, ...$nota, normal($o['titulo']), $v['id']]);
+    else $ins->execute([$id = idNuevo(), $o['ref'], $o['titulo'], $o['url'], $o['cons'], $o['img'], $o['cuad'], $o['rank'], $o['re'], $o['of'], $dto, $ini, $ahora, $ahora, ...$nota, normal($o['titulo'])]);
+    if ($cambia) $his->execute([$v['id'] ?? $id, date('Y-m-d'), $o['of']]);
+    return true;
+}
+
+/** Título sin "Demo", para juntar la demo con su juego */
+function tituloDemo(string $t): string
+{
+    $c = preg_replace('/\s*[-–—:]?\s*[(\[]?\s*\b(?:free |playable |gameplay |versión |version )?demo(?: version| versión| gratuita| gratis| jugable)?\b\s*[)\]]?\s*$/iu', '', $t);
+    $c = preg_replace('/^\s*(?:[\[(]demo[\])]\s*|demo (?:de |del |-\s*|:\s*))/iu', '', $c);
+    $c = trim($c);
+    return mb_strlen($c) > 1 ? $c : $t;
+}
+
+/** Apunta una demo: en la ficha del juego si ya está; si no, con ficha propia */
+function guardarDemo(array $d, bool $base): bool
+{
+    static $porRef, $porTit, $act, $ins, $quita;
+    $grupo = $d['cons'] === 9 ? '9' : '4,5';
+    $porRef ??= db()->prepare('SELECT * FROM juegos WHERE ref=?');
+    $porTit[$grupo] ??= db()->prepare("SELECT * FROM juegos WHERE clave=? AND consola IN ($grupo) AND ref<>? AND precio_oferta IS NOT NULL ORDER BY consola=CAST(? AS INTEGER) DESC, ranking LIMIT 1");
+    $act ??= db()->prepare("UPDATE juegos SET demo=1,activa=1,demo_url=?,demo_origen='lista',demo_ts=?,demo_desde=? WHERE id=?");
+    $ins ??= db()->prepare("INSERT INTO juegos (id,ref,titulo,url,consola,editor,resumen,imagen,imagen_cuadrada,generos,idiomas,ranking,nsuids,activa,visto_ts,
+        demo,demo_url,demo_origen,demo_ts,demo_desde,lanzamiento,nota,nota_votos,clave) VALUES (?,?,?,?,?,'','',?,?,'','',?,'',1,0,1,?,'lista',?,?,?,?,?,?)");
+    $quita ??= db()->prepare('UPDATE juegos SET demo=0,activa=0 WHERE ref=? AND precio_oferta IS NULL');
+    $ahora = time();
+    $porTit[$grupo]->execute([normal($d['titulo']), $d['ref'], $d['cons']]);
+    $v = $porTit[$grupo]->fetch();
+    $porTit[$grupo]->closeCursor();
+    if ($v) $quita->execute([$d['ref']]); // ya no hace falta la ficha que solo tenía la demo
+    else {
+        $porRef->execute([$d['ref']]);
+        $v = $porRef->fetch();
+        $porRef->closeCursor();
+    }
+    $desde = $base ? gmdate('Y-m-d\TH:i:s\Z', $ahora) : null;
+    if ($v) $act->execute([$d['url'], $ahora, $v['demo'] ? $v['demo_desde'] : $desde, $v['id']]);
+    else $ins->execute([idNuevo(), $d['ref'], $d['titulo'], $d['url'], $d['cons'], $d['img'], $d['cuad'], 100000 + $d['rank'], $d['url'], $ahora, $desde, $d['lanz'] ?? null, $d['nota'] ?? null, $d['votos'] ?? null, normal($d['titulo'])]);
+    return true;
+}
+
+/** Fin de un recorrido: quita las ofertas o las demos que ya no están, sin borrar juegos que sigan por el otro motivo */
+function cerrarOfertas(string $cons, int $antes): void
+{
+    db()->exec("UPDATE juegos SET precio_oferta=NULL,descuento=NULL,oferta_fin=NULL,oferta_inicio=NULL,activa=COALESCE(demo,0)
+        WHERE consola IN ($cons) AND precio_oferta IS NOT NULL AND visto_ts<$antes");
+}
+
+function cerrarDemos(string $cons, int $antes): void
+{
+    db()->exec("UPDATE juegos SET demo=0,demo_desde=NULL,demo_url=NULL,activa=(precio_oferta IS NOT NULL)
+        WHERE consola IN ($cons) AND demo=1 AND demo_origen='lista' AND demo_ts<$antes");
+}
+
+/* ------------------------------------------------- 5. PlayStation Store */
 
 /** Todos los nodos de un JSON que tengan identificador, nombre y precio, estén donde estén */
 function nodosPs($x, array &$l): void
@@ -513,112 +684,79 @@ function sinEdicion(string $t): string
     return mb_strlen($c) > 1 ? $c : $t;
 }
 
-/** Una página del listado: [productos, total] o null si la tienda no responde bien */
-function listaPs(int $desde, int $n): ?array
+/** Una página de una categoría: [productos, total, siguiente] o null si la tienda no responde bien */
+function paginaPs(string $k, string $categoria, int $desde): ?array
 {
     global $CFG;
-    $q = http_build_query([
-        'operationName' => 'categoryGridRetrieve',
-        'variables' => json_encode(['id' => $CFG['ps_categoria'], 'pageArgs' => ['size' => $n, 'offset' => $desde],
-            'sortBy' => null, 'filterBy' => [], 'facetOptions' => []]),
-        'extensions' => json_encode(['persistedQuery' => ['version' => 1, 'sha256Hash' => $CFG['ps_hash']]]),
-    ]);
-    [$cod, $j] = pedir($CFG['url_ps_api'] . '?' . $q, null, ['Content-Type: application/json', 'x-psn-store-locale-override: es-ES']);
-    $l = [];
-    nodosPs($j['data'] ?? null, $l);
-    if ($cod === 200 && $l) return [$l, (int) (buscarClave($j, 'totalCount') ?? 0)];
-    if ($cod === 200 && isset($j['data']) && empty($j['errors']) && $desde > 0) return [[], $desde];
-    $e = ("la lista ha respondido $cod" . (isset($j['errors'][0]['message']) ? ' (' . mb_substr((string) $j['errors'][0]['message'], 0, 160) . ')' : '')
-        . (isset($j['data']) ? ', sin productos reconocibles; claves: ' . mb_substr(json_encode(array_keys((array) $j['data'])), 0, 160) : ''));
-    meta('ps_error', $e);
+    $tanda = (int) (meta('ps_tanda') ?: 100);
+    foreach (array_unique([$tanda, 24]) as $n) { // la web de la tienda pide de 24 en 24
+        $q = http_build_query([
+            'operationName' => 'categoryGridRetrieve',
+            'variables' => json_encode(['id' => $categoria, 'pageArgs' => ['size' => $n, 'offset' => $desde],
+                'sortBy' => null, 'filterBy' => [], 'facetOptions' => []]),
+            'extensions' => json_encode(['persistedQuery' => ['version' => 1, 'sha256Hash' => $CFG['ps_hash']]]),
+        ]);
+        [$cod, $j] = pedir($CFG['url_ps_api'] . '?' . $q, null, ['Content-Type: application/json', 'x-psn-store-locale-override: es-ES']);
+        $l = [];
+        nodosPs($j['data'] ?? null, $l);
+        if ($cod === 200 && $l) {
+            if ($n !== $tanda) meta('ps_tanda', $n);
+            return [$l, (int) (buscarClave($j, 'totalCount') ?? 0), $desde + $n];
+        }
+        if ($cod === 200 && isset($j['data']) && empty($j['errors']) && $desde > 0) return [[], $desde, $desde + $n];
+    }
+    $e = "la lista ha respondido $cod" . (isset($j['errors'][0]['message']) ? ' (' . mb_substr((string) $j['errors'][0]['message'], 0, 160) . ')' : '')
+        . (isset($j['data']) ? ', sin productos reconocibles; claves: ' . mb_substr(json_encode(array_keys((array) $j['data'])), 0, 160) : '');
+    meta("{$k}_error", $e);
     registro("PlayStation: $e");
     return null;
 }
 
-/** Recorre las ofertas por tandas; si no da tiempo, sigue en la próxima llamada */
+/** Lo común de un producto de la tienda, o null si no es válido */
+function productoPs(array $p, int $puesto): ?array
+{
+    global $CFG;
+    $ref = (string) $p['id'];
+    if (!str_contains($ref, '-')) $ref = (string) ($p['products'][0]['id'] ?? '');
+    if (!preg_match('/^[A-Z]{2}\d{4}-[A-Z]{4}\d{5}_\d\d-\w+$/', $ref) || excluido($p['name'])) return null;
+    $img = [];
+    foreach ($p['media'] ?? [] as $m) if (($m['type'] ?? '') === 'IMAGE' && !empty($m['url'])) $img[$m['role'] ?? ''] ??= $m['url'];
+    $ancha = $img['GAMEHUB_COVER_ART'] ?? $img['EDITION_KEY_ART'] ?? $img['MASTER'] ?? reset($img) ?: '';
+    [$ancha, $cuad] = array_map(fn($u) => $u === '' ? '' : strtok($u, '?') . '?w=620', [$ancha, $img['MASTER'] ?? $ancha]);
+    return ['ref' => $ref, 'titulo' => tituloPs($p['name']), 'url' => $CFG['url_ps_web'] . "/product/$ref", 'rank' => $puesto,
+        'cons' => in_array('PS5', $p['platforms'] ?? [], true) ? 5 : 4, 'img' => $ancha, 'cuad' => $cuad];
+}
+
 function sincronizarPs(int $limite): void
 {
     global $CFG;
     if (!$CFG['ps']) return;
-    $sigue = meta('ps_desde');
-    $sigue = $sigue === null || $sigue === '' ? null : (int) $sigue;
-    if ($sigue === null && time() - (int) meta('ps_sync') < $CFG['ps_horas_sync'] * 3600) return;
-    if (time() - (int) meta('ps_fallo') < 1800) { // tras un fallo, no insistir
-        registro('PlayStation: en pausa hasta las ' . date('H:i', (int) meta('ps_fallo') + 1800) . '. Último error: ' . meta('ps_error'));
-        return;
-    }
-    if ($sigue === null) {
-        meta('ps_antes', (int) meta('ps_ciclo'));
-        meta('ps_ciclo', time());
-        $sigue = 0;
-    }
-    $base = (bool) meta('ps_base'); // en la primera carga no se sabe cuándo empezó cada oferta
-    $ya = db()->prepare('SELECT id,precio_oferta,visto_ts,oferta_inicio FROM juegos WHERE ref=?');
-    $ins = db()->prepare("INSERT INTO juegos (id,ref,titulo,url,consola,editor,resumen,imagen,imagen_cuadrada,generos,idiomas,ranking,nsuids,demo,activa,
-        precio,precio_oferta,descuento,oferta_inicio,precio_ts,visto_ts) VALUES (?,?,?,?,?,'','',?,?,'','',?,'',0,1,?,?,?,?,?,?)");
-    // Si cambia el precio, se vuelve a leer la ficha para saber hasta cuándo dura
-    $act = db()->prepare('UPDATE juegos SET titulo=?,consola=?,imagen=?,imagen_cuadrada=?,ranking=?,activa=1,precio=?,precio_oferta=?,descuento=?,
-        oferta_inicio=?,oferta_fin=CASE WHEN CAST(? AS INTEGER)=1 THEN NULL ELSE oferta_fin END,
-        detalle_ts=CASE WHEN CAST(? AS INTEGER)=1 THEN 0 ELSE detalle_ts END,precio_ts=?,visto_ts=? WHERE id=?');
-    $his = db()->prepare('INSERT OR REPLACE INTO historial VALUES (?,?,CAST(? AS REAL))');
-    $n = 0;
-    do {
-        $tanda = (int) (meta('ps_tanda') ?: 100);
-        $r = listaPs($sigue, $tanda);
-        if (!$r && $tanda > 24) {
-            meta('ps_tanda', 24); // la web de la tienda pide de 24 en 24
-            $r = listaPs($sigue, $tanda = 24);
-        }
-        if (!$r) {
-            meta('ps_fallo', time());
-            return; // no se desactiva nada: un fallo no debe vaciar el listado
-        }
-        [$l, $total] = $r;
-        db()->beginTransaction();
-        $id = max(90000000, (int) db()->query('SELECT MAX(CAST(id AS INTEGER)) FROM juegos WHERE ref IS NOT NULL')->fetchColumn());
-        foreach ($l as $k => $p) {
-            $ref = (string) $p['id'];
-            if (!str_contains($ref, '-')) $ref = (string) ($p['products'][0]['id'] ?? '');
+    recorrer('ps', 'Ofertas de PlayStation', $CFG['ps_max'], $CFG['ps_horas_sync'], $limite,
+        fn($d) => paginaPs('ps', $CFG['ps_categoria'], $d),
+        function (array $p, int $puesto, bool $base) {
             $pr = $p['price'];
             $re = precioPs($pr['basePrice'] ?? null);
             $of = precioPs($pr['discountedPrice'] ?? null);
-            // Solo juegos: fuera complementos, monedas y temas
+            // Solo juegos: fuera complementos, monedas y temas; y sin descuentos exclusivos de suscriptores
             $clase = $p['storeDisplayClassification'] ?? '';
-            if (!preg_match('/^[A-Z]{2}\d{4}-[A-Z]{4}\d{5}_\d\d-\w+$/', $ref) || excluido($p['name'])
-                || ($clase !== '' && !in_array($clase, ['FULL_GAME', 'GAME_BUNDLE', 'PREMIUM_EDITION'], true))
-                || !empty($pr['isTiedToSubscription']) || $re === null || $of === null || $of <= 0 || $of >= $re) continue;
-            $cons = in_array('PS5', $p['platforms'] ?? [], true) ? 5 : 4;
-            $img = [];
-            foreach ($p['media'] ?? [] as $m) if (($m['type'] ?? '') === 'IMAGE' && !empty($m['url'])) $img[$m['role'] ?? ''] ??= $m['url'];
-            $ancha = $img['GAMEHUB_COVER_ART'] ?? $img['EDITION_KEY_ART'] ?? $img['MASTER'] ?? reset($img) ?: '';
-            $cuad = $img['MASTER'] ?? $ancha;
-            [$ancha, $cuad] = array_map(fn($u) => $u === '' ? '' : strtok($u, '?') . '?w=620', [$ancha, $cuad]);
-            $dto = (int) round(100 - $of * 100 / $re);
-            $ahora = time();
-            $ya->execute([$ref]);
-            $v = $ya->fetch();
-            $ya->closeCursor();
-            // Es la misma promoción si no ha cambiado el precio y se ha visto hace poco
-            $misma = $v && abs((float) $v['precio_oferta'] - $of) < .005 && $v['visto_ts'] > $ahora - 7 * 86400;
-            $ini = $misma ? $v['oferta_inicio'] : ($base ? gmdate('Y-m-d\TH:i:s\Z', $ahora) : null);
-            if ($v) $act->execute([tituloPs($p['name']), $cons, $ancha, $cuad, $sigue + $k + 1, $re, $of, $dto, $ini, $misma ? 0 : 1, $misma ? 0 : 1, $ahora, $ahora, $v['id']]);
-            else $ins->execute([$nuevo = (string) ++$id, $ref, tituloPs($p['name']), $CFG['url_ps_web'] . "/product/$ref", $cons, $ancha, $cuad, $sigue + $k + 1, $re, $of, $dto, $ini, $ahora, $ahora]);
-            if (!$misma) $his->execute([$v['id'] ?? $nuevo, date('Y-m-d'), $of]);
-            $n++;
-        }
-        $sigue += $tanda;
-        $fin = !$l || $sigue >= $total || $sigue >= $CFG['ps_max'];
-        meta('ps_desde', $fin ? '' : $sigue);
-        db()->commit();
-        if ($fin) {
-            // Lo que falte en dos recorridos seguidos ya no está en oferta (en uno solo puede ser que cambiara de página)
-            db()->prepare('UPDATE juegos SET activa=0 WHERE ref IS NOT NULL AND visto_ts < CAST(? AS INTEGER)')->execute([(int) meta('ps_antes')]);
-            meta('ps_sync', time());
-            meta('ps_base', 1);
-        }
-        usleep(400000);
-    } while (!$fin && time() < $limite);
-    registro("PlayStation: $n ofertas leídas" . ($fin ? '' : " (va por la $sigue de " . min($total, $CFG['ps_max']) . ', sigue en la próxima llamada)'));
+            if (($clase !== '' && !in_array($clase, ['FULL_GAME', 'GAME_BUNDLE', 'PREMIUM_EDITION'], true))
+                || !empty($pr['isTiedToSubscription']) || $re === null || $of === null || $of <= 0 || $of >= $re || !$o = productoPs($p, $puesto)) return false;
+            return guardarOferta($o + ['re' => $re, 'of' => $of], $base);
+        }, fn($antes) => cerrarOfertas('4,5', $antes));
+}
+
+function demosPs(int $limite): void
+{
+    global $CFG;
+    if (!$CFG['ps'] || !meta('ps_sync')) return; // primero los juegos, para poder juntarlos con su demo
+    recorrer('psd', 'Demos de PlayStation', $CFG['ps_max_demos'], 12, $limite,
+        fn($d) => paginaPs('psd', $CFG['ps_categoria_demos'], $d),
+        function (array $p, int $puesto, bool $base) {
+            $gratis = !empty($p['price']['isFree']) || in_array(mb_strtolower($p['price']['discountedPrice'] ?? $p['price']['basePrice'] ?? ''), ['gratis', 'gratuito', 'free'], true);
+            if (!$gratis || !preg_match('/demo|trial/i', ($p['storeDisplayClassification'] ?? '') . ' ' . $p['name']) || !$o = productoPs($p, $puesto)) return false;
+            $o['titulo'] = tituloPs(tituloDemo($o['titulo']));
+            return guardarDemo($o, $base);
+        }, fn($antes) => cerrarDemos('4,5', $antes));
 }
 
 /** Datos de la página de un juego, a partir de su texto */
@@ -664,7 +802,7 @@ function detallesPs(int $limite): void
 {
     global $CFG;
     if (!$CFG['ps'] || time() - (int) meta('ps_fallo_ficha') < 1800) return;
-    $s = db()->prepare('SELECT id,ref FROM juegos WHERE ref IS NOT NULL AND activa=1 AND detalle_ts<CAST(? AS INTEGER) ORDER BY detalle_ts>0, ranking LIMIT 120');
+    $s = db()->prepare('SELECT id,ref FROM juegos WHERE consola IN (4,5) AND activa=1 AND detalle_ts<CAST(? AS INTEGER) ORDER BY detalle_ts>0, ranking LIMIT 120');
     $s->execute([time() - 45 * 86400]);
     $act = db()->prepare("UPDATE juegos SET editor=COALESCE(NULLIF(?,''),editor), generos=COALESCE(NULLIF(?,''),generos), idiomas=COALESCE(NULLIF(?,''),idiomas),
         lanzamiento=COALESCE(?,lanzamiento), edad=COALESCE(?,edad), jugadores_max=COALESCE(?,jugadores_max), jugadores_min=1,
@@ -689,6 +827,125 @@ function detallesPs(int $limite): void
     if ($n) registro("PlayStation: $n fichas leídas" . ($vacias ? ", $vacias sin datos en la página" : ''));
 }
 
+/* ------------------------------------------------- 6. Steam */
+
+/** "24 SEP 2026" => 2026-09-24 */
+function fechaSteam(string $t): ?string
+{
+    $m = ['ene' => 1, 'feb' => 2, 'mar' => 3, 'abr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'ago' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dic' => 12];
+    if (!preg_match('/(\d{1,2})\s+([a-z]{3})[a-z.]*\s+(\d{4})/i', $t, $x) || !isset($m[strtolower($x[2])])) return null;
+    return sprintf('%04d-%02d-%02d', $x[3], $m[strtolower($x[2])], $x[1]);
+}
+
+/** Una página del buscador: [filas, total, siguiente] o null */
+function paginaSteam(string $k, string $filtro, int $desde): ?array
+{
+    global $CFG;
+    [$cod, $j] = pedir($CFG['url_steam'] . "/search/results/?query&start=$desde&count=100&$filtro&cc=es&l=spanish&infinite=1");
+    if ($cod !== 200 || !isset($j['results_html'])) {
+        meta("{$k}_error", "el listado ha respondido $cod");
+        registro("Steam: el listado ha respondido $cod");
+        return null;
+    }
+    $l = [];
+    foreach (array_slice(preg_split('/(?=<a\s[^>]*data-ds-appid=)/', $j['results_html']), 1) as $f) {
+        $x = fn(string $r) => preg_match($r, $f, $m) ? html_entity_decode(trim($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
+        $id = $x('/data-ds-appid="(\d+)"/');
+        $tit = $x('~<span class="title">(.*?)</span>~s');
+        // 3 y 4: contenido solo para adultos
+        $aviso = json_decode($x('/data-ds-descids="([^"]*)"/') ?: '[]', true) ?: [];
+        if ($id === '' || $tit === '' || array_intersect($aviso, [3, 4]) || excluido($tit)) {
+            $l[] = null;
+            continue;
+        }
+        $res = preg_match('/El (\d+)\s*% de las ([\d.,]+) reseñas/u', $x('/data-tooltip-html="([^"]*reseñas[^"]*)"/u'), $m) ? [(int) $m[1], (int) preg_replace('/\D/', '', $m[2])] : [null, null];
+        $img = $x('/<img src="([^"]+)"/');
+        $l[] = ['ref' => "S$id", 'titulo' => $tit, 'url' => $CFG['url_steam_web'] . "/app/$id/", 'cons' => 9, 'img' => $img, 'cuad' => $img,
+            're' => precioPs($x('~discount_original_price">([^<]+)<~')), 'of' => (int) $x('/data-price-final="(\d+)"/') / 100,
+            'nota' => $res[0], 'votos' => $res[1], 'lanz' => fechaSteam($x('~search_released[^>]*>([^<]*)<~'))];
+    }
+    if (!$l && $desde === 0) { // un listado vacío no es de fiar
+        meta("{$k}_error", 'el listado ha llegado vacío');
+        registro('Steam: el listado ha llegado vacío');
+        return null;
+    }
+    return [$l, (int) ($j['total_count'] ?? PHP_INT_MAX), $desde + 100];
+}
+
+function sincronizarSteam(int $limite): void
+{
+    global $CFG;
+    if (!$CFG['steam']) return;
+    recorrer('st', 'Ofertas de Steam', $CFG['steam_max'], $CFG['steam_horas_sync'], $limite, fn($d) => paginaSteam('st', 'specials=1&category1=998', $d),
+        fn(?array $o, int $puesto, bool $base) => $o && $o['re'] && $o['of'] > 0 && $o['of'] < $o['re'] && guardarOferta(['rank' => $puesto] + $o, $base),
+        fn($antes) => cerrarOfertas('9', $antes));
+}
+
+function demosSteam(int $limite): void
+{
+    global $CFG;
+    if (!$CFG['steam'] || !meta('st_sync')) return;
+    recorrer('std', 'Demos de Steam', $CFG['steam_max_demos'], 12, $limite, fn($d) => paginaSteam('std', 'category1=10', $d),
+        fn(?array $o, int $puesto, bool $base) => $o && guardarDemo(['rank' => $puesto, 'titulo' => tituloDemo($o['titulo']), 'lanz' => null] + $o, $base),
+        fn($antes) => cerrarDemos('9', $antes));
+}
+
+/** Géneros, idiomas, edad, modos de juego, imagen y demo. Steam deja unas 200 fichas cada 5 minutos: van despacio */
+function detallesSteam(int $limite): void
+{
+    global $CFG;
+    if (!$CFG['steam'] || time() - (int) meta('st_fallo_ficha') < 600) return;
+    // Primero los que más se van a ver
+    $s = db()->prepare('SELECT id,ref,precio_oferta,demo FROM juegos WHERE consola=9 AND activa=1 AND detalle_ts<CAST(? AS INTEGER) ORDER BY detalle_ts>0, ' . TOP . ' DESC, ranking LIMIT 40');
+    $s->execute([time() - 60 * 86400]);
+    $act = db()->prepare("UPDATE juegos SET editor=?, generos=?, idiomas=?, resumen=?, modos=?, edad=COALESCE(?,edad), jugadores_min=1, jugadores_max=?,
+        imagen=COALESCE(NULLIF(?,''),imagen), imagen_cuadrada=COALESCE(NULLIF(?,''),imagen_cuadrada), lanzamiento=COALESCE(?,lanzamiento), detalle_ts=? WHERE id=?");
+    $n = 0;
+    foreach ($s->fetchAll() as $g) {
+        if (time() >= $limite) break;
+        $app = substr($g['ref'], 1);
+        [$cod, $j] = pedir($CFG['url_steam'] . "/api/appdetails?appids=$app&cc=es&l=spanish");
+        usleep(1500000);
+        if ($cod !== 200 || !is_array($j)) {
+            meta('st_fallo_ficha', time());
+            registro("Steam: las fichas responden $cod; se sigue dentro de 10 minutos");
+            break;
+        }
+        $n++;
+        $d = $j[$app]['data'] ?? null;
+        if (!$d) { // no disponible en España
+            db()->prepare('UPDATE juegos SET detalle_ts=? WHERE id=?')->execute([time(), $g['id']]);
+            continue;
+        }
+        if (array_intersect($d['content_descriptors']['ids'] ?? [], [3, 4])) {
+            db()->prepare('UPDATE juegos SET activa=0,detalle_ts=? WHERE id=?')->execute([time(), $g['id']]);
+            continue;
+        }
+        $gen = array_values(array_diff(array_map(fn($x) => $x['description'] ?? '', $d['genres'] ?? []), ['', 'Gratis', 'Free to Play', 'Free To Play', 'Acceso anticipado']));
+        $cat = array_column($d['categories'] ?? [], 'id');
+        $modos = array_keys(array_filter(['Un jugador' => in_array(2, $cat), 'Cooperativo' => (bool) array_intersect($cat, [9, 38, 39, 48]),
+            'Multijugador' => (bool) array_intersect($cat, [1, 9, 20, 27, 36, 37, 38, 39, 47, 48, 49])]));
+        $lg = ['Español' => 'spanish', 'Inglés' => 'english', 'Francés' => 'french', 'Alemán' => 'german', 'Italiano' => 'italian', 'Portugués' => 'portuguese',
+            'Neerlandés' => 'dutch', 'Ruso' => 'russian', 'Japonés' => 'japanese', 'Chino' => 'chinese', 'Coreano' => 'korean', 'Polaco' => 'polish'];
+        $edad = (int) ($d['ratings']['pegi']['rating'] ?? 0);
+        $act->execute([$d['publishers'][0] ?? '', implode('|', $gen), implode(', ', array_filter($lg, fn($k) => str_contains($d['supported_languages'] ?? '', $k), ARRAY_FILTER_USE_KEY)),
+            trim(html_entity_decode(strip_tags($d['short_description'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')), implode('|', $modos), in_array($edad, [3, 7, 12, 16, 18], true) ? $edad : null,
+            $modos === ['Un jugador'] ? 1 : null, $d['header_image'] ?? '', $d['header_image'] ?? '', fechaSteam($d['release_date']['date'] ?? ''), time(), $g['id']]);
+        if (!empty($d['demos'][0]['appid']) && !$g['demo'])
+            db()->prepare("UPDATE juegos SET demo=1,demo_origen='ficha',demo_url=? WHERE id=?")->execute([$CFG['url_steam_web'] . '/app/' . (int) $d['demos'][0]['appid'] . '/', $g['id']]);
+        // Ficha de una demo: se le pone el nombre del juego completo o, si ya está, se junta con él
+        if (($d['type'] ?? '') === 'demo' && !empty($d['fullgame']['appid'])) {
+            $f = db()->prepare('SELECT id FROM juegos WHERE ref=? AND precio_oferta IS NOT NULL');
+            $f->execute(['S' . (int) $d['fullgame']['appid']]);
+            if ($otro = $f->fetchColumn()) {
+                db()->prepare("UPDATE juegos SET demo=1,demo_origen='ficha',demo_url=? WHERE id=?")->execute([$CFG['url_steam_web'] . "/app/$app/", $otro]);
+                db()->prepare('UPDATE juegos SET demo=0,activa=0 WHERE id=?')->execute([$g['id']]);
+            } elseif (!empty($d['fullgame']['name'])) db()->prepare('UPDATE juegos SET titulo=? WHERE id=?')->execute([$d['fullgame']['name'], $g['id']]);
+        }
+    }
+    if ($n) registro("Steam: $n fichas leídas");
+}
+
 /* ---------------------------------------------------------------- cron */
 
 /** Carga inicial (/cron?clave=X&mode=startup): enseña la tanda y se recarga sola hasta terminar. */
@@ -697,16 +954,24 @@ function paginaInicio(): void
     global $CFG;
     $texto = (string) ob_get_clean();
     $sync = (int) meta('sync');
-    $p = db()->query("SELECT COUNT(*) t, COALESCE(SUM(ref IS NULL AND precio_ts<$sync),0) precios, COALESCE(SUM(ref IS NOT NULL),0) ps,
-        COALESCE(SUM(ref IS NOT NULL AND detalle_ts=0),0) detalles,
+    $p = db()->query("SELECT COUNT(*) t, COALESCE(SUM(ref IS NULL AND precio_ts<$sync),0) precios, COALESCE(SUM(consola IN (4,5)),0) ps, COALESCE(SUM(consola=9),0) st,
+        COALESCE(SUM(consola IN (4,5) AND detalle_ts=0),0) detalles, COALESCE(SUM(consola=9 AND detalle_ts=0),0) detst,
         COALESCE(SUM((precio_oferta IS NOT NULL OR demo=1) AND ficha_ts=0),0) fichas FROM juegos WHERE activa=1")->fetch();
     $igdb = $CFG['igdb_id'] && $CFG['igdb_secret'];
-    $fallo = max((int) meta('ps_fallo'), (int) meta('ps_fallo_ficha')) > time() - 1800;
-    $lista = $CFG['ps'] && !$fallo && (!meta('ps_sync') || (string) meta('ps_desde') !== '');
-    $quedan = $p['precios'] + ($igdb ? $p['fichas'] : 0) + ($CFG['ps'] && !$fallo ? $p['detalles'] : 0) + ($lista ? 1 : 0);
+    // Listas de las otras tiendas que aún no se han leído enteras (si han fallado, no se espera por ellas)
+    $listas = [];
+    $avisos = '';
+    foreach (['ps' => ['ps', 'ofertas de PlayStation'], 'psd' => ['ps', 'demos de PlayStation'], 'st' => ['steam', 'ofertas de Steam'], 'std' => ['steam', 'demos de Steam']] as $k => [$c, $t]) {
+        if (!$CFG[$c]) continue;
+        if ((int) meta("{$k}_fallo") > time() - 1800) $avisos .= " Las $t han fallado: se reintentará con el cron normal.";
+        elseif (!meta("{$k}_sync") || (string) meta("{$k}_desde") !== '') $listas[] = $t;
+    }
+    $dps = $CFG['ps'] && (int) meta('ps_fallo_ficha') < time() - 1800 ? $p['detalles'] : 0;
+    $dst = $CFG['steam'] && (int) meta('st_fallo_ficha') < time() - 600 ? $p['detst'] : 0;
+    $quedan = $p['precios'] + ($igdb ? $p['fichas'] : 0) + $dps + $dst + count($listas);
     $fin = $sync && $p['t'] && !$quedan;
     // Si varias tandas seguidas no avanzan, hay un error que mirar: no insistir sin fin
-    $estado = "{$p['t']}-$quedan-" . meta('ps_desde');
+    $estado = "{$p['t']}-$quedan-" . meta('ps_desde') . '-' . meta('psd_desde') . '-' . meta('st_desde') . '-' . meta('std_desde');
     $parado = ($_GET['e'] ?? '') === $estado ? (int) ($_GET['n'] ?? 0) + 1 : 0;
     $sigue = !$fin && $parado < 6;
     header('Content-Type: text/html; charset=utf-8');
@@ -719,7 +984,8 @@ function paginaInicio(): void
         . '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:700px;margin:auto;padding:20px}pre{white-space:pre-wrap;background:#f1f2f4;padding:12px;border-radius:8px}</style></head><body><h1>'
         . ($fin ? 'Carga terminada' : ($sigue ? 'Cargando, no cierres esta página' : 'Parado: no avanza')) . '</h1><p>'
         . "{$p['t']} juegos. Faltan {$p['precios']} precios" . ($igdb ? " y {$p['fichas']} notas y tráilers." : '. Sin claves de IGDB no se buscan notas ni tráilers.')
-        . ($CFG['ps'] ? " De PlayStation hay {$p['ps']} juegos" . ($lista ? ' y sigue leyendo la lista' : '') . ($p['detalles'] ? "; faltan {$p['detalles']} fichas" : '') . '.' . ($fallo ? ' La tienda de PlayStation ha fallado: se reintentará con el cron normal.' : '') : '')
+        . " PlayStation: {$p['ps']} juegos, faltan {$p['detalles']} fichas. Steam: {$p['st']} juegos, faltan {$p['detst']} fichas."
+        . ($listas ? ' Quedan por leer: ' . implode(', ', $listas) . '.' : '') . $avisos
         . '</p>' . ($sigue || $fin ? '' : '<p>Mira el mensaje de error de abajo y recarga cuando esté resuelto.</p>')
         . '<pre>' . htmlspecialchars($texto) . '</pre></body></html>';
 }
@@ -743,33 +1009,42 @@ function cron(): void
     db();
     $f = fopen($CFG['dir_datos'] . '/cron.lock', 'c');
     if (!flock($f, LOCK_EX | LOCK_NB)) exit("Ya hay otra actualización en marcha\n");
-    if ($inicio && !isset($_GET['e'])) { // al lanzarla a mano se reintenta PlayStation aunque acabe de fallar
-        meta('ps_fallo', 0);
+    if ($inicio && !isset($_GET['e'])) { // al lanzarla a mano se reintenta todo aunque acabe de fallar
+        foreach (['ps', 'psd', 'st', 'std'] as $k) meta("{$k}_fallo", 0);
         meta('ps_fallo_ficha', 0);
+        meta('st_fallo_ficha', 0);
     }
     $limite = time() + $CFG['segundos'];
     if (time() - (int) meta('sync') > $CFG['horas_sync'] * 3600) sincronizar();
-    $ps = function (string $f, int $hasta) {
-        // Un problema con PlayStation no debe parar el resto
+    $tienda = function (string $f, string $k, int $hasta) {
+        // Un problema con una tienda no debe parar el resto
         try {
             $f($hasta);
         } catch (Throwable $e) {
             if (db()->inTransaction()) db()->rollBack();
-            meta('ps_fallo', time());
-            meta('ps_error', $e->getMessage());
-            registro('PlayStation: ' . $e->getMessage());
+            meta("{$k}_error", $e->getMessage());
+            meta("{$k}_fallo", time());
+            registro("$f: " . $e->getMessage());
         }
     };
     if (precios($limite)) {
-        $ps('sincronizarPs', $limite);
-        $ps('detallesPs', time() + (int) ceil(max(0, $limite - time()) * .55));
-        fichas($limite);
+        // Primero las listas, a partes iguales si no da tiempo; después las fichas y al final IGDB
+        $parte = fn(float $x) => time() + (int) ceil(max(0, $limite - time()) * $x);
+        $tienda('sincronizarSteam', 'st', $parte(.4));
+        $tienda('sincronizarPs', 'ps', $parte(.5));
+        $tienda('demosSteam', 'std', $parte(.5));
+        $tienda('demosPs', 'psd', $parte(.6));
+        $tienda('detallesPs', 'ps', $parte(.45));
+        fichas($parte(.5));
+        $tienda('detallesSteam', 'st', $parte(.85)); // al final: es la más lenta y aprovecha el tiempo que sobre
+        // La edad de un juego vale para todas las consolas
+        db()->exec('UPDATE juegos SET edad=(SELECT MAX(o.edad) FROM juegos o WHERE o.igdb_id=juegos.igdb_id) WHERE edad IS NULL AND igdb_id IS NOT NULL AND activa=1');
         youtube($limite);
     }
     $r = db()->query('SELECT COUNT(*) t, SUM(precio_oferta IS NOT NULL) p, SUM(demo=1) d, SUM(nota IS NOT NULL) n,
-        SUM(trailer IS NOT NULL) v, SUM(ref IS NOT NULL) ps, SUM((precio_oferta IS NOT NULL OR demo=1) AND ficha_ts=0) f FROM juegos WHERE activa=1')->fetch();
-    registro(sprintf('Total: %d juegos (%d de PlayStation), %d ofertas, %d con demo, %d con nota, %d con tráiler, %d sin buscar aún',
-        $r['t'], $r['ps'], $r['p'], $r['d'], $r['n'], $r['v'], $r['f']));
+        SUM(trailer IS NOT NULL) v, SUM(consola IN (4,5)) ps, SUM(consola=9) st, SUM((precio_oferta IS NOT NULL OR demo=1) AND ficha_ts=0) f FROM juegos WHERE activa=1')->fetch();
+    registro(sprintf('Total: %d juegos (%d de PlayStation y %d de Steam), %d ofertas, %d con demo, %d con nota, %d con tráiler, %d sin buscar aún',
+        $r['t'], $r['ps'], $r['st'], $r['p'], $r['d'], $r['n'], $r['v'], $r['f']));
 }
 
 /* -------------------------------------------------------------- consulta */
@@ -785,26 +1060,41 @@ const NOVEDAD = "MAX(CASE WHEN precio_oferta IS NOT NULL AND (oferta_fin IS NULL
 const DIA_DEMO = "COALESCE(date(demo_desde, '+2 hours'), MIN(lanzamiento, COALESCE(substr(cambio,1,10),
     CASE WHEN lanzamiento > date('now') THEN '2000-01-01' ELSE lanzamiento END)))";
 
-/** Consolas de cada parte de la web. La de Nintendo no lleva prefijo en las direcciones */
+/** Partes de la web. La de Nintendo no lleva prefijo en las direcciones; 'todo' es la portada y el buscador */
 const PLAT = [
-    'switch' => ['pre' => '', 'cons' => '1,2', 'corto' => 'Switch', 'largo' => 'Nintendo Switch', 'ambas' => 'Nintendo Switch y Switch 2', 'tienda' => 'eShop', 'marca' => 'Nintendo'],
-    'ps5' => ['pre' => '/ps5', 'cons' => '4,5', 'corto' => 'PS5', 'largo' => 'PS5', 'ambas' => 'PS5 y PS4', 'tienda' => 'PlayStation Store', 'marca' => 'PlayStation'],
+    'todo' => ['pre' => '', 'raiz' => '/', 'cons' => '1,2,4,5,9', 'corto' => 'juegos', 'largo' => 'juegos', 'ambas' => 'Switch, PS5 y Steam', 'en' => 'las tiendas oficiales de España', 'de' => 'de las tiendas oficiales', 'tab' => 'Todo'],
+    'switch' => ['pre' => '', 'raiz' => '/nintendo-switch', 'cons' => '1,2', 'corto' => 'Switch', 'largo' => 'Nintendo Switch', 'ambas' => 'Nintendo Switch y Switch 2', 'en' => 'la eShop de España', 'de' => 'de la eShop', 'tab' => 'Nintendo Switch'],
+    'ps5' => ['pre' => '/ps5', 'raiz' => '/ps5', 'cons' => '4,5', 'corto' => 'PS5', 'largo' => 'PS5', 'ambas' => 'PS5 y PS4', 'en' => 'la PlayStation Store de España', 'de' => 'de la PlayStation Store', 'tab' => 'PS5 y PS4'],
+    'steam' => ['pre' => '/steam', 'raiz' => '/steam', 'cons' => '9', 'corto' => 'Steam', 'largo' => 'Steam', 'ambas' => 'PC en Steam', 'en' => 'Steam', 'de' => 'de Steam', 'tab' => 'Steam'],
 ];
-const CONSOLA = [1 => 'Nintendo Switch', 2 => 'Nintendo Switch 2', 4 => 'PS4', 5 => 'PS5'];
-const CORTA = [1 => 'Switch', 2 => 'Switch 2', 4 => 'PS4', 5 => 'PS5'];
+const CONSOLA = [1 => 'Nintendo Switch', 2 => 'Nintendo Switch 2', 4 => 'PS4', 5 => 'PS5', 9 => 'PC (Steam)'];
+const CORTA = [1 => 'Switch', 2 => 'Switch 2', 4 => 'PS4', 5 => 'PS5', 9 => 'Steam'];
+const TIENDA = ['switch' => 'Nintendo eShop', 'ps5' => 'PlayStation Store', 'steam' => 'Steam'];
 
-/** Parte de la web en la que se está: 'switch' o 'ps5' */
+/**
+ * Orden por nota y rebaja a la vez. Con pocos votos la nota se acerca a 60, para que no gane un juego con tres votos;
+ * cada 10% de rebaja suma 2,5 puntos. En Steam la nota es el porcentaje de reseñas positivas, que son muchas más
+ */
+const TOP = "((COALESCE(nota,0)*COALESCE(nota_votos,0) + 60.0*(CASE WHEN consola=9 THEN 300 ELSE 20 END))
+    / (COALESCE(nota_votos,0) + (CASE WHEN consola=9 THEN 300 ELSE 20 END)) + 0.25*COALESCE(descuento,0))";
+
+function platDe($consola): string
+{
+    return $consola <= 2 ? 'switch' : ($consola <= 5 ? 'ps5' : 'steam');
+}
+
+/** Parte de la web en la que se está */
 function plat(?string $nueva = null): string
 {
     static $p = 'switch';
     return $p = $nueva ?? $p;
 }
 
-/** ¿Hay ya ofertas de PlayStation cargadas? */
-function hayPs(): bool
+/** ¿Hay ya ofertas cargadas de esa parte? */
+function hay(string $p): bool
 {
-    static $h = null;
-    return $h ??= (int) db()->query('SELECT COUNT(*) FROM (SELECT 1 FROM juegos WHERE activa=1 AND consola IN (4,5) AND precio_oferta IS NOT NULL LIMIT 24)')->fetchColumn() >= 24;
+    static $h = [];
+    return $h[$p] ??= $p === 'todo' || $p === 'switch' || (int) db()->query('SELECT COUNT(*) FROM (SELECT 1 FROM juegos WHERE activa=1 AND consola IN (' . PLAT[$p]['cons'] . ') AND precio_oferta IS NOT NULL LIMIT 24)')->fetchColumn() >= 24;
 }
 
 /** Condición SQL y parámetros a partir de los filtros */
@@ -850,6 +1140,10 @@ function donde(array $g): array
         $w[] = "instr('|'||generos||'|', ?) > 0";
         $a[] = "|{$g['genero']}|";
     }
+    if (($g['modo'] ?? '') !== '') {
+        $w[] = "instr('|'||modos||'|', ?) > 0";
+        $a[] = "|{$g['modo']}|";
+    }
     if (($g['editor'] ?? '') !== '') {
         $w[] = 'editor = ? COLLATE NOCASE';
         $a[] = $g['editor'];
@@ -869,7 +1163,7 @@ function consultar(?array $g = null, ?int $limite = null): array
     $g ??= array_filter($_GET, 'is_string');
     [$w, $a] = donde($g);
     // Con menos de 5 votos la nota no cuenta para ordenar
-    $orden = ['popular' => 'ranking', 'nota' => 'COALESCE(nota_votos,0) < 5, nota DESC, nota_votos DESC',
+    $orden = ['popular' => 'ranking', 'top' => TOP . ' DESC, ranking', 'nota' => 'COALESCE(nota_votos,0) < 5, nota DESC, nota_votos DESC',
         'descuento' => 'descuento DESC, ranking', 'precio' => 'COALESCE(precio_oferta, precio) IS NULL, COALESCE(precio_oferta, precio), ranking',
         // Por día (hora de España) y, dentro del día, los más descargados primero
         'nuevo' => 'date(' . NOVEDAD . ", '+2 hours') DESC, ranking",
@@ -898,7 +1192,7 @@ function salidaJson(): void
     echo json_encode(['total' => $total, 'pagina' => $pag, 'juegos' => array_map(fn($j) => [
         'id' => $j['id'], 'titulo' => $j['titulo'], 'consola' => CORTA[$j['consola']] ?? '',
         'precio' => $j['precio'] === null ? null : (float) $j['precio'], 'precio_oferta' => enOferta($j) ? (float) $j['precio_oferta'] : null,
-        'descuento' => enOferta($j) ? (int) $j['descuento'] : null, 'oferta_fin' => enOferta($j) ? $j['oferta_fin'] : null, 'oferta_inicio' => enOferta($j) ? $j['oferta_inicio'] : null, 'demo' => (bool) $j['demo'], 'demo_desde' => $j['demo_desde'],
+        'descuento' => enOferta($j) ? (int) $j['descuento'] : null, 'oferta_fin' => enOferta($j) ? $j['oferta_fin'] : null, 'oferta_inicio' => enOferta($j) ? $j['oferta_inicio'] : null, 'demo' => (bool) $j['demo'], 'demo_desde' => $j['demo_desde'], 'demo_url' => $j['demo'] ? $j['demo_url'] : null,
         'nota' => $j['nota'] === null ? null : (int) round($j['nota']), 'nota_votos' => $j['nota_votos'],
         'trailer' => $j['trailer'] ? "https://www.youtube.com/watch?v={$j['trailer']}" : null,
         'generos' => $j['generos'] === '' ? [] : explode('|', $j['generos']),
@@ -956,17 +1250,17 @@ function pl(string $k): string
     return PLAT[plat()][$k];
 }
 
-/** Portada de esta parte: / o /ps5 */
+/** Portada de esta parte: /nintendo-switch, /ps5 o /steam */
 function raiz(): string
 {
-    return pl('pre') ?: '/';
+    return pl('raiz');
 }
 
 function nombre(): string
 {
     global $CFG;
     // Con varias consolas, el nombre original se queda corto
-    return $CFG['nombre'] === 'Ofertas Switch' && hayPs() ? 'Ofertas de juegos' : $CFG['nombre'];
+    return $CFG['nombre'] === 'Ofertas Switch' && (hay('ps5') || hay('steam')) ? 'Ofertas de juegos' : $CFG['nombre'];
 }
 
 /** slug => nombre de los géneros con ofertas activas */
@@ -1008,11 +1302,22 @@ function secciones(): array
     static $todas = [];
     $s = &$todas[plat()];
     if ($s !== null) return $s;
+    if (plat() === 'todo') { // las de cada parte que salen en la portada
+        $s = [];
+        foreach (['switch', 'ps5', 'steam'] as $p) if (hay($p)) {
+            plat($p);
+            $x = secciones();
+            foreach (['/mejores-ofertas' => 'Promos ', '/demos' => 'Demos '] as $k => $t) $s[pl('pre') . $k] = [3 => $t . pl('corto')] + $x[pl('pre') . $k];
+        }
+        plat('todo');
+        return $s;
+    }
     $c = pl('corto');
     $am = pl('ambas');
-    $ti = pl('tienda');
-    $ps = plat() === 'ps5';
-    $s = $ps ? [
+    $en = pl('en');
+    $de = pl('de');
+    $ps = plat() !== 'switch';
+    $s = plat() === 'steam' ? [] : ($ps ? [
         '/ps5/version-ps5' => [['consola' => '5'], 'Ofertas de juegos con versión para PS5', 'Juegos con versión propia para PS5 rebajados en la PlayStation Store de España.', 'Versión PS5'],
         '/ps4' => [['consola' => '4'], 'Ofertas de juegos de PS4', 'Juegos de PS4 rebajados en la PlayStation Store de España. Casi todos funcionan también en PS5.', 'PS4'],
     ] : [
@@ -1020,24 +1325,30 @@ function secciones(): array
         '/switch-2' => [['consola' => '2'], 'Ofertas de juegos de Nintendo Switch 2', 'Juegos y ediciones para Nintendo Switch 2 rebajados en la eShop de España.', 'Switch 2'],
         '/novedades' => [['novedades' => '15', 'orden' => 'nuevo'], 'Nuevas ofertas y demos de Switch', 'Juegos que han empezado a estar rebajados o han estrenado demo en los últimos 15 días, con los más recientes primero.', 'Novedades'],
         '/demos-recientes' => [['demo' => '1', 'estreno' => '120', 'orden' => 'demo'], 'Últimas demos de Switch', 'Juegos con demo gratis, con las demos más recientes primero. Nintendo no publica el día en que sale cada demo: las anteriores al 29/12/2026 se ordenan por la salida del juego y los cambios en su ficha.', 'Últimas demos'],
-        '/demos' => [['demo' => '1'], 'Juegos de Switch con demo gratis', 'Juegos de Nintendo Switch y Switch 2 que puedes probar gratis antes de comprar, estén o no rebajados.', 'Con demo'],
-    ];
+        '/demos' => [['demo' => '1', 'orden' => 'top'], 'Juegos de Switch con demo gratis', 'Juegos de Nintendo Switch y Switch 2 que puedes probar gratis antes de comprar, estén o no rebajados. Primero los que tienen mejor nota y más rebaja.', 'Con demo'],
+    ]);
     $x = [
-        '/ofertas-recientes' => [['desde' => '15', 'orden' => 'inicio'], "Últimas promociones de $c", $ps ? 'Ofertas de la PlayStation Store vistas por primera vez en los últimos 15 días, con las más recientes primero.' : 'Ofertas de la eShop que han empezado en los últimos 15 días, con las más recientes primero.', 'Últimas promos'],
-        '/mejor-valorados' => [['nota' => '80', 'orden' => 'nota'], "Los mejores juegos de $c en oferta", 'Juegos rebajados con una nota de 80 sobre 100 o más, ordenados de mejor a peor.', 'Mejor valorados'],
-        '/acaban-pronto' => [['dias' => '3', 'orden' => 'fin'], "Ofertas de $c que acaban pronto", "Descuentos de la $ti a los que les quedan menos de tres días.", 'Acaban pronto'],
-        '/mayor-descuento' => [['dto' => '80', 'orden' => 'popular'], "Juegos de $c con un 80% de descuento o más", "Las rebajas más grandes de la $ti, con los juegos más " . ($ps ? 'populares' : 'descargados') . ' primero.', 'Al 80% o más'],
+        '/mejores-ofertas' => [['orden' => 'top'], "Las mejores ofertas de $c", "Juegos de $am rebajados en $en, ordenados por nota y rebaja a la vez: primero los más valorados con más descuento.", 'Mejores ofertas'],
+        '/ofertas-recientes' => [['desde' => '15', 'orden' => 'inicio'], "Últimas promociones de $c", $ps ? "Ofertas $de vistas por primera vez en los últimos 15 días, con las más recientes primero." : 'Ofertas de la eShop que han empezado en los últimos 15 días, con las más recientes primero.', 'Últimas promos'],
+        '/mejor-valorados' => [['nota' => plat() === 'steam' ? '90' : '80', 'orden' => 'nota'], "Los mejores juegos de $c en oferta", plat() === 'steam' ? 'Juegos rebajados con un 90% o más de reseñas positivas, ordenados de mejor a peor.' : 'Juegos rebajados con una nota de 80 sobre 100 o más, ordenados de mejor a peor.', 'Mejor valorados'],
+        '/acaban-pronto' => [['dias' => '3', 'orden' => 'fin'], "Ofertas de $c que acaban pronto", "Descuentos $de a los que les quedan menos de tres días.", 'Acaban pronto'],
+        '/mayor-descuento' => [['dto' => '80', 'orden' => 'popular'], "Juegos de $c con un 80% de descuento o más", "Las rebajas más grandes $de, con los juegos más " . ($ps ? 'populares' : 'descargados') . ' primero.', 'Al 80% o más'],
     ];
     foreach ([5, 10, 20] as $n)
         $x["/precio/$n"] = [['max' => "$n"], "Juegos de $c por menos de $n €", "Juegos de $am que se quedan en $n € o menos con el descuento.", "Hasta $n €"];
     foreach ([3 => 'niños pequeños', 7 => 'niños a partir de 7 años', 12 => 'mayores de 12 años', 16 => 'mayores de 16 años'] as $n => $t)
         $x["/edad/$n"] = [['edad' => "$n"], "Juegos de $c en oferta para $t", "Juegos rebajados con clasificación PEGI $n o inferior. PEGI valora si el contenido es apto, no la dificultad.", "PEGI $n"];
-    foreach ([2, 4, 8] as $n)
+    if ($ps) $x['/demos'] = [['demo' => '1', 'orden' => 'top'], "Juegos de $c con demo gratis", "Juegos de $am que puedes probar gratis antes de comprar, estén o no rebajados. Primero los que tienen mejor nota y más rebaja.", 'Con demo'];
+    if (plat() === 'steam') { // no da el número de jugadores ni el final de cada oferta
+        unset($x['/acaban-pronto']);
+        $x['/cooperativos'] = [['modo' => 'Cooperativo'], 'Juegos cooperativos de Steam en oferta', 'Juegos rebajados en Steam para jugar en equipo, en línea o en el mismo ordenador.', 'Cooperativos'];
+        $x['/multijugador'] = [['modo' => 'Multijugador'], 'Juegos multijugador de Steam en oferta', 'Juegos rebajados en Steam para jugar con otras personas.', 'Multijugador'];
+    } else foreach ([2, 4, 8] as $n)
         $x["/jugadores/$n"] = [['jugadores' => "$n"], "Juegos de $c en oferta para $n jugadores", "Juegos rebajados que admiten $n jugadores o más. El máximo puede incluir partidas en línea.", "$n o más"];
     foreach (generos() as $k => $g)
-        $x["/genero/$k"] = [['genero' => $g], "Juegos de $c en oferta: $g", "Juegos de $am del género $g rebajados en la $ti.", $g];
+        $x["/genero/$k"] = [['genero' => $g], "Juegos de $c en oferta: $g", "Juegos de $am del género $g rebajados en $en.", $g];
     foreach (editores() as $k => $e)
-        $x["/editora/$k"] = [['editor' => $e], "Ofertas de $e en " . pl('largo'), "Juegos de $e para " . ($ps ? $am : 'Switch y Switch 2') . " rebajados en la $ti de España.", $e];
+        $x["/editora/$k"] = [['editor' => $e], "Ofertas de $e en " . pl('largo'), "Juegos de $e para " . ($ps ? $am : 'Switch y Switch 2') . " rebajados en $en.", $e];
     foreach ($x as $k => $v) $s[pl('pre') . $k] = $v;
     return $s;
 }
@@ -1068,9 +1379,9 @@ function cabecera(string $titulo, string $desc, string $canonica, array $ld = []
 <meta name="twitter:card" content="<?= $img ? 'summary_large_image' : 'summary' ?>">
 <meta name="theme-color" content="#20124d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2320124d'/%3E%3Cpath d='M11 7h17v18H11L4 16z' fill='%23ffd400'/%3E%3Ccircle cx='12' cy='16' r='2.4' fill='%2320124d'/%3E%3C/svg%3E">
-<link rel="alternate" type="application/rss+xml" title="<?= h(nombre()) ?>: <?= plat() === 'ps5' ? 'nuevas ofertas de PS5' : 'nuevas ofertas y demos' ?>" href="<?= h(absoluta(pl('pre') . '/rss')) ?>">
+<link rel="alternate" type="application/rss+xml" title="<?= h(nombre()) ?>: nuevas ofertas y demos<?= pl('pre') ? ' de ' . pl('corto') : '' ?>" href="<?= h(absoluta(pl('pre') . '/rss')) ?>">
 <link rel="preload" href="<?= base() ?>/fuente.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preconnect" href="<?= plat() === 'ps5' ? 'https://image.api.playstation.com' : 'https://www.nintendo.com' ?>">
+<link rel="preconnect" href="<?= ['ps5' => 'https://image.api.playstation.com', 'steam' => 'https://shared.akamai.steamstatic.com'][plat()] ?? 'https://www.nintendo.com' ?>">
 <script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@graph' => $grafo], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
 <style>
 <?= str_replace('FUENTE', base() . '/fuente.woff2', <<<'CSS'
@@ -1090,7 +1401,8 @@ p{margin:.7em 0;max-width:68ch}
 .cab{background:var(--tinta);color:#fff}
 .cab .an{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding-top:12px;padding-bottom:12px}
 .cab .co{display:block;background:#150a38}.cab .co .an{padding-top:0;padding-bottom:0;gap:0}.cab .co a{padding:10px 16px;min-height:44px;font-weight:700}
-.cab .co a[aria-current]{background:var(--tinta)}.cab .co a:first-child{margin-left:-16px}
+.cab .co a[aria-current]{background:var(--tinta)}.cab .co a:first-child{margin-left:-16px}.cab .co .an{display:flex;flex-wrap:wrap}
+@media(max-width:480px){.cab .co a{padding:10px 11px}.cab .co a:first-child{margin-left:-11px}}
 .marca{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;font-stretch:80%;font-size:1.35rem;min-height:44px}
 .marca svg{width:30px;height:20px}
 .cab nav{display:flex;flex-wrap:wrap;gap:0 18px}.cab nav a{color:#fff;text-decoration:none;padding:10px 0}
@@ -1109,6 +1421,14 @@ p{margin:.7em 0;max-width:68ch}
 .hero .t{font-size:1.6rem;font-weight:800;font-stretch:80%;line-height:1.15;margin:14px 0 2px}
 .hero .t a{text-decoration:none}.hero .t a:hover{text-decoration:underline}
 .hero .m{color:#ddd5f7}
+
+/* Carrusel de la portada: todas las láminas ocupan el mismo hueco y solo se ve una */
+.ca{min-width:0}.ca .pi{display:grid}.ca .la{grid-area:1/1;min-width:0;visibility:hidden;opacity:0;transition:opacity .35s,visibility .35s}
+.ca .la.on{visibility:visible;opacity:1}.ca .do{display:inline-block;margin:0 0 10px;font-weight:700;font-size:1.05rem;color:var(--etiqueta)}
+.ca .mn{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+.ca .mn button{font:inherit;min-width:44px;height:44px;border:0;border-radius:6px;background:#3a2585;color:#fff;cursor:pointer;padding:0 12px}.ca .mn button:hover{background:#4a22b8}
+.ca .mn .cu{margin-left:6px;color:#ddd5f7}
+@media(prefers-reduced-motion:reduce){.ca .la{transition:none}}
 
 /* La etiqueta de precio */
 .et{display:inline-flex;align-items:center;background:var(--etiqueta);color:var(--tinta);font-weight:800;font-stretch:75%;line-height:1;white-space:nowrap;
@@ -1162,14 +1482,16 @@ footer{background:var(--suave);margin-top:64px;padding:36px 0;font-size:.95rem}
 CSS) ?>
 
 </style></head><body>
-<header class="cab"><?php if (hayPs()) {
+<header class="cab"><?php if (hay('ps5') || hay('steam')) {
         echo '<nav class="co" aria-label="Consolas"><div class="an">';
-        foreach (['switch' => 'Nintendo Switch', 'ps5' => 'PS5 y PS4'] as $k => $t)
-            echo '<a href="' . base() . (PLAT[$k]['pre'] ?: '/') . '"' . ($k === plat() ? ' aria-current="true"' : '') . ">$t</a>";
+        foreach (PLAT as $k => $t) if (hay($k))
+            echo '<a href="' . base() . $t['raiz'] . '"' . ($k === plat() ? ' aria-current="true"' : '') . ">{$t['tab']}</a>";
         echo '</div></nav>';
-    } ?><div class="an"><a class="marca" href="<?= base() . raiz() ?>"><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M8 0h22v20H8L0 10z" fill="#ffd400"/><circle cx="9" cy="10" r="2.4" fill="#20124d"/></svg><?= h(nombre()) ?></a>
-<nav aria-label="Principal"><?php foreach (plat() === 'ps5' ? ['/ps5/ofertas-recientes', '/ps5/version-ps5', '/ps4', '/ps5/mejor-valorados', '/ps5/acaban-pronto', '/ps5/mayor-descuento']
-    : ['/novedades', '/switch', '/switch-2', '/demos', '/mejor-valorados', '/acaban-pronto'] as $r) echo '<a href="' . base() . $r . '">' . h(secciones()[$r][3]) . '</a>'; ?></nav>
+    } ?><div class="an"><a class="marca" href="<?= base() ?>/"><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M8 0h22v20H8L0 10z" fill="#ffd400"/><circle cx="9" cy="10" r="2.4" fill="#20124d"/></svg><?= h(nombre()) ?></a>
+<nav aria-label="Principal"><?php foreach (['todo' => array_keys(plat() === 'todo' ? secciones() : []),
+    'switch' => ['/mejores-ofertas', '/demos', '/novedades', '/switch', '/switch-2', '/acaban-pronto'],
+    'ps5' => ['/ps5/mejores-ofertas', '/ps5/demos', '/ps5/ofertas-recientes', '/ps5/version-ps5', '/ps4', '/ps5/acaban-pronto'],
+    'steam' => ['/steam/mejores-ofertas', '/steam/demos', '/steam/ofertas-recientes', '/steam/mejor-valorados', '/steam/cooperativos', '/steam/mayor-descuento']][plat()] as $r) echo '<a href="' . base() . $r . '">' . h(secciones()[$r][3]) . '</a>'; ?></nav>
 <form class="busca" action="<?= base() ?>/" role="search"><label class="oculto" for="q">Buscar un juego</label>
 <input id="q" name="q" type="search" placeholder="Buscar un juego" value="<?= h($_GET['q'] ?? '') ?>"><button>Buscar</button></form></div></header>
 <main>
@@ -1179,7 +1501,14 @@ CSS) ?>
 function pie(): void
 {
     $grupos = ['Precio' => [], 'Edad' => [], 'Jugadores' => [], 'Listas' => [], 'Géneros' => [], 'Editoras' => []];
-    foreach (secciones() as $r => $x) {
+    if (plat() === 'todo') {
+        $grupos = [];
+        foreach (['switch', 'ps5', 'steam'] as $p) if (hay($p)) {
+            plat($p);
+            foreach (secciones() as $r => $x) if (!preg_match('~/(precio|edad|jugadores|genero|editora)/~', $r)) $grupos[pl('tab')][$r] = $x[3];
+        }
+        plat('todo');
+    } else foreach (secciones() as $r => $x) {
         $tr = substr($r, strlen(str_starts_with($r, pl('pre') . '/') ? pl('pre') : ''));
         $t = ['precio' => 'Precio', 'edad' => 'Edad', 'jugadores' => 'Jugadores', 'genero' => 'Géneros', 'editora' => 'Editoras'][explode('/', $tr)[1]] ?? 'Listas';
         $grupos[$t][$r] = $x[3] . ($t === 'Jugadores' ? ' jugadores' : '');
@@ -1192,7 +1521,7 @@ function pie(): void
         echo '</ul></div>';
     }
     ?>
-</div><p>Suscríbete por RSS: <?php if (plat() === 'ps5'): ?><a href="<?= base() ?>/ps5/rss">nuevas ofertas de PS5 y PS4</a><?php else: ?><a href="<?= base() ?>/rss">todas las novedades</a>, <a href="<?= base() ?>/rss/ofertas">solo ofertas</a> o <a href="<?= base() ?>/rss/demos">solo demos</a><?php endif ?>.</p><p>Web no oficial, sin relación con Nintendo ni con Sony. Los precios son los de la <?= pl('tienda') ?> de España y pueden cambiar: comprueba el precio final en la tienda. Notas y tráilers de IGDB y YouTube.</p>
+</div><p>Suscríbete por RSS: <?php foreach (['switch', 'ps5', 'steam'] as $i => $p) if (hay($p)) echo ($i ? ', ' : '') . '<a href="' . base() . PLAT[$p]['pre'] . '/rss">' . PLAT[$p]['tab'] . '</a>'; ?>.</p><p>Web no oficial, sin relación con Nintendo, Sony ni Valve. Los precios son los de <?= pl('en') ?> y pueden cambiar: comprueba el precio final en la tienda. Notas y tráilers de IGDB y YouTube.</p>
 </div></footer><script>
 // Tráilers del listado: al pasar el ratón, vista previa sin sonido; con el botón, vídeo con sonido y controles
 (()=>{
@@ -1217,6 +1546,20 @@ document.querySelectorAll('[data-trailer]').forEach(v=>{
     if(e.pointerType!=='mouse')return;
     clearTimeout(espera);if(actual===v&&!v.classList.contains('sonando'))quitar();
   });
+});
+// Carrusel: cambia solo cada 7 segundos y se para al pasar el ratón, al tocarlo o con el botón de pausa
+document.querySelectorAll('.ca').forEach(c=>{
+  const l=[...c.querySelectorAll('.la')],cu=c.querySelector('.cu'),pa=c.querySelector('.ps');let i=0,parado=matchMedia('(prefers-reduced-motion: reduce)').matches,encima=false,x0=null;
+  if(l.length<2)return;c.querySelector('.mn').hidden=false;
+  const ir=n=>{if(actual&&c.contains(actual))quitar();l[i].classList.remove('on');i=(n+l.length)%l.length;l[i].classList.add('on');cu.textContent=(i+1)+' de '+l.length};
+  const pinta=()=>{pa.textContent=parado?'▶':'❚❚';pa.setAttribute('aria-label',parado?'Pasar solo':'Parar')};
+  const para=()=>{parado=true;pinta()};
+  c.querySelector('.an1').onclick=()=>{para();ir(i-1)};c.querySelector('.si').onclick=()=>{para();ir(i+1)};pa.onclick=()=>{parado=!parado;pinta()};
+  c.addEventListener('pointerenter',()=>encima=true);c.addEventListener('pointerleave',()=>encima=false);
+  c.addEventListener('click',e=>{if(e.target.closest('.v button'))para()});
+  c.addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
+  c.addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50){para();ir(i+(d<0?1:-1))}},{passive:true});
+  setInterval(()=>{if(!parado&&!encima&&!document.hidden&&!c.matches(':focus-within'))ir(i+1)},7000);pinta();
 });
 })();
 </script></body></html>
@@ -1258,12 +1601,13 @@ function consola(array $j): string
 
 function jugadores(array $j): string
 {
-    if (!$j['jugadores_max']) return '';
+    if (!$j['jugadores_max']) return mb_strtolower(implode(', ', array_diff(explode('|', (string) $j['modos']), [''])));
     return $j['jugadores_max'] > 1 ? 'hasta ' . (int) $j['jugadores_max'] . ' jugadores' : '1 jugador';
 }
 
 function votos(array $j): string
 {
+    if ($j['consola'] == 9) return number_format((int) $j['nota_votos'], 0, ',', '.') . ((int) $j['nota_votos'] === 1 ? ' reseña' : ' reseñas');
     return number_format((int) $j['nota_votos'], 0, ',', '.') . ((int) $j['nota_votos'] === 1 ? ' voto' : ' votos');
 }
 
@@ -1293,7 +1637,7 @@ function cuando(string $f): string
 function desde(array $j): array
 {
     $l = [];
-    if (enOferta($j) && $j['oferta_inicio']) $l[] = 'En oferta desde ' . cuando($j['oferta_inicio']);
+    if (enOferta($j) && $j['oferta_inicio']) $l[] = ($j['consola'] >= 4 ? 'Oferta vista ' : 'En oferta desde ') . cuando($j['oferta_inicio']);
     if ($j['activa'] && $j['demo'] && $j['demo_desde']) $l[] = 'Con demo desde ' . cuando($j['demo_desde']);
     return $l;
 }
@@ -1316,13 +1660,19 @@ function salida(array $j): string
     return ($j['lanzamiento'] > date('Y-m-d') ? 'El juego sale el ' : 'Juego del ') . date('d/m/Y', strtotime($j['lanzamiento']));
 }
 
+/** En Steam la nota es el porcentaje de reseñas positivas */
+function notaHtml(array $j): string
+{
+    return $j['consola'] == 9 ? '<strong>' . round($j['nota']) . '% positivas</strong>, ' . votos($j) : '<strong>Nota ' . round($j['nota']) . '</strong> de 100, ' . votos($j);
+}
+
 function tarjeta(array $j, bool $demos = false): void
 {
     echo '<article class="j">';
     video($j);
     echo precioHtml($j) . '<h3><a href="' . base() . h(rutaJuego($j)) . '">' . h($j['titulo']) . '</a></h3>';
     $d = array_filter([CORTA[$j['consola']], jugadores($j), $j['edad'] !== null ? 'PEGI ' . (int) $j['edad'] : '']);
-    echo '<p class="m">' . ($j['nota'] !== null && $j['nota_votos'] >= 5 ? '<strong>Nota ' . round($j['nota']) . '</strong> de 100, ' . votos($j) : 'Sin nota') . '</p>';
+    echo '<p class="m">' . ($j['nota'] !== null && $j['nota_votos'] >= 5 ? notaHtml($j) : 'Sin nota') . '</p>';
     echo '<p class="m">' . implode(', ', $d) . '</p>';
     foreach (array_filter([...desde($j), $demos && !$j['demo_desde'] ? salida($j) : '', plazo($j)]) as $p) echo "<p class=\"m\">$p</p>";
     echo '</article>';
@@ -1342,15 +1692,15 @@ function filtros(bool $abierto): void
 <details class="fi"<?= $abierto ? ' open' : '' ?>><summary>Filtrar y ordenar</summary><form action="<?= base() . raiz() ?>">
 <?php foreach (['novedades', 'desde', 'estreno', 'dias', 'dto'] as $k) if (is_numeric($_GET[$k] ?? null)) echo '<input type="hidden" name="' . $k . '" value="' . h($_GET[$k]) . '">';
 if (($_GET['q'] ?? '') !== '') echo '<input type="hidden" name="q" value="' . h($_GET['q']) . '">'; ?>
-<?= selector('consola', 'Consola', plat() === 'ps5' ? [5 => 'Versión PS5', 4 => 'PS4'] : [1 => 'Switch', 2 => 'Switch 2']) ?>
+<?php if (plat() !== 'steam') echo selector('consola', 'Consola', ['ps5' => [5 => 'Versión PS5', 4 => 'PS4'], 'todo' => CORTA][plat()] ?? [1 => 'Switch', 2 => 'Switch 2']); ?>
 <?= selector('genero', 'Género', array_combine(generos(), generos())) ?>
-<?= selector('jugadores', 'Jugadores', [2 => '2 o más', 4 => '4 o más', 8 => '8 o más']) ?>
+<?= plat() === 'steam' ? selector('modo', 'Modo', ['Un jugador' => 'Un jugador', 'Cooperativo' => 'Cooperativo', 'Multijugador' => 'Multijugador']) : selector('jugadores', 'Jugadores', [2 => '2 o más', 4 => '4 o más', 8 => '8 o más']) ?>
 <?= selector('edad', 'Edad', [3 => 'Hasta PEGI 3', 7 => 'Hasta PEGI 7', 12 => 'Hasta PEGI 12', 16 => 'Hasta PEGI 16']) ?>
 <?= selector('nota', 'Nota', [60 => '60 o más', 70 => '70 o más', 80 => '80 o más', 90 => '90 o más']) ?>
-<?php if (plat() !== 'ps5') echo selector('demo', 'Demo', [2 => 'Ofertas con demo', 1 => 'Todos los que tienen demo']); ?>
+<?php echo selector('demo', 'Demo', [2 => 'Ofertas con demo', 1 => 'Todos los que tienen demo']); ?>
 <?= selector('max', 'Precio', [5 => 'Hasta 5 €', 10 => 'Hasta 10 €', 20 => 'Hasta 20 €']) ?>
-<label><span>Ordenar por</span><select name="orden"><?php foreach (['popular' => plat() === 'ps5' ? 'Más populares' : 'Más descargados', 'nota' => 'Mejor nota',
-    'descuento' => 'Mayor descuento', 'precio' => 'Más baratos', 'fin' => 'Acaban antes', 'nuevo' => 'Más recientes', 'inicio' => 'Promos más recientes'] + (plat() === 'ps5' ? [] : ['demo' => 'Demos más recientes']) as $v => $t)
+<label><span>Ordenar por</span><select name="orden"><?php foreach (['popular' => plat() === 'switch' ? 'Más descargados' : 'Más populares', 'top' => 'Mejor nota y rebaja', 'nota' => 'Mejor nota',
+    'descuento' => 'Mayor descuento', 'precio' => 'Más baratos', 'fin' => 'Acaban antes', 'nuevo' => 'Más recientes', 'inicio' => 'Promos más recientes'] + (plat() === 'switch' ? ['demo' => 'Demos más recientes'] : []) as $v => $t)
     echo "<option value=\"$v\"" . (($_GET['orden'] ?? '') === $v ? ' selected' : '') . ">$t</option>"; ?></select></label>
 <button class="bo">Aplicar</button></form></details>
 <?php
@@ -1415,12 +1765,26 @@ function resumen(array $filtros, int $total): string
     if ($x['p'] === null) return $total === 1 ? 'Hay 1 juego.' : "Hay $num juegos.";
     $t = ($total === 1 ? 'Ahora hay 1 juego' : 'Ahora hay ' . $num . ' juegos') . ', desde ' . euros($x['p']) . " y con descuentos de hasta el {$x['d']}%.";
     $m = consultar(['orden' => 'nota', 'pag' => '1'] + $filtros, 1)[2][0] ?? null;
-    if ($m && enOferta($m) && $m['nota_votos'] >= 5) $t .= " El mejor valorado es {$m['titulo']}, con un " . round($m['nota']) . ' sobre 100, por ' . euros($m['precio_oferta']) . '.';
+    if ($m && enOferta($m) && $m['nota_votos'] >= 5) $t .= " El mejor valorado es {$m['titulo']}, con un " . round($m['nota']) . ($m['consola'] == 9 ? '% de reseñas positivas, por ' : ' sobre 100, por ') . euros($m['precio_oferta']) . '.';
     return $t;
 }
 
 function preguntas(): array
 {
+    if (plat() === 'steam') return [
+        '¿De dónde salen los precios?' => 'De la tienda de Steam para España. Se revisan varias veces al día. El precio que vale es siempre el que veas en Steam al comprar.',
+        '¿Aquí se compran los juegos?' => 'No. Desde cada ficha puedes ir a la página del juego en Steam, y la compra se hace allí.',
+        '¿Qué significa el porcentaje?' => 'Es la parte de las reseñas de Steam en español que recomiendan el juego. Un 90% quiere decir que nueve de cada diez lo recomiendan.',
+        '¿Hasta cuándo duran las ofertas?' => 'Steam no da la fecha de cada juego en los datos que usamos. La tienes en la página del juego en Steam.',
+        '¿Cómo se prueba una demo?' => 'Los juegos con demo llevan el aviso «Demo gratis» y un botón que lleva a su página en Steam. Se instala gratis con tu cuenta.',
+    ];
+    if (plat() === 'todo') return [
+        '¿De dónde salen los precios?' => 'De las tiendas oficiales en España: la eShop de Nintendo, la PlayStation Store y Steam. Se revisan varias veces al día. El precio que vale es siempre el que veas en la tienda al comprar.',
+        '¿Cómo se eligen los juegos de esta portada?' => 'Por nota y rebaja a la vez: suben los juegos más valorados y, entre ellos, los que tienen más descuento. Un juego con muy pocos votos cuenta menos.',
+        '¿Qué significa la nota?' => 'En Switch, PS5 y PS4 es una media sobre 100 recogida por IGDB, una base de datos de videojuegos. En Steam es el porcentaje de reseñas positivas.',
+        '¿Dónde sale más barato un juego?' => 'En la ficha de cada juego está su precio en las otras consolas, cuando también lo tenemos en ellas, con un aviso si allí cuesta menos.',
+        '¿Aquí se compran los juegos?' => 'No. Desde cada ficha puedes ir a la página del juego en su tienda, y la compra se hace allí.',
+    ];
     if (plat() === 'ps5') return [
         '¿De dónde salen los precios?' => 'De la PlayStation Store de España. Se revisan varias veces al día. El precio que vale es siempre el que veas en la tienda al comprar.',
         '¿Hace falta PlayStation Plus?' => 'No para estos precios: aquí no salen los descuentos exclusivos de suscriptores. Algunos juegos sí piden PlayStation Plus para jugar en línea; lo indica su página en la tienda.',
@@ -1439,10 +1803,82 @@ function preguntas(): array
     ];
 }
 
+/** Los que combinan mejor nota y rebaja, sin repetir ediciones ni versiones del mismo juego */
+function mejores(array $filtros, int $n): array
+{
+    $l = $visto = [];
+    foreach (consultar(['orden' => 'top'] + $filtros, $n * 6)[2] as $j) {
+        $k = $j['igdb_id'] ?: normal(sinEdicion($j['titulo']));
+        if (isset($visto[$k]) || count($l) >= $n) continue;
+        $visto[$k] = 1;
+        $l[] = $j;
+    }
+    return $l;
+}
+
+/** Portada de toda la web: carrusel con lo destacado de cada plataforma y sus promos y demos con mejor nota y rebaja */
+function portadaTodo(): void
+{
+    $hay = array_values(array_filter(['switch', 'ps5', 'steam'], 'hay'));
+    $bloques = $laminas = [];
+    foreach ($hay as $p) {
+        plat($p);
+        foreach (['Promos' => [pl('pre') . '/mejores-ofertas', []], 'Demos' => [pl('pre') . '/demos', ['demo' => '1']]] as $t => [$r, $f]) {
+            $l = mejores($f, 12);
+            if (count($l) < 2) continue;
+            $bloques[] = [$t . ' ' . pl('corto'), $r, array_slice($l, 0, 4)];
+            // En el carrusel, dos promos y una demo de cada una, distintas cada día y con imagen
+            $c = array_values(array_filter($l, fn($j) => $j['imagen'] !== ''));
+            for ($i = 0; $i < ($t === 'Promos' ? 2 : 1) && $i < count($c); $i++)
+                $laminas[] = [$t === 'Promos' ? 'Promo ' . pl('corto') : 'Demo ' . pl('corto'), $c[((int) date('z') * 2 + $i) % count($c)]];
+        }
+    }
+    plat('todo');
+    // Alternadas: primero una de cada plataforma
+    $orden = [];
+    foreach ($laminas as $x) $orden[$x[0]][] = $x;
+    $laminas = [];
+    for ($i = 0; $i < 2; $i++) foreach ($orden as $x) if (isset($x[$i])) $laminas[] = $x[$i];
+    $faq = preguntas();
+    $nombres = array_map(fn($p) => PLAT[$p]['corto'], $hay);
+    $cuales = count($nombres) > 1 ? implode(', ', array_slice($nombres, 0, -1)) . ' y ' . end($nombres) : $nombres[0];
+    $desc = "Las promos y demos de $cuales con mejor nota y más rebaja, con precio en España, tráiler y edad recomendada.";
+    $todos = [];
+    foreach ($bloques as $b) foreach ($b[2] as $j) $todos[$j['id']] = $j;
+    $ld = [['@type' => 'CollectionPage', 'name' => "Ofertas y demos de $cuales", 'description' => $desc, 'url' => absoluta('/'), 'inLanguage' => 'es-ES',
+            'mainEntity' => listaLd("Ofertas y demos de $cuales", array_values($todos), count($todos))],
+        ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($p, $r) => ['@type' => 'Question', 'name' => $p,
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $r]], array_keys($faq), $faq)]];
+    cabecera("Ofertas y demos de juegos: $cuales (" . mes() . ')', $desc, absoluta('/'), $ld, (bool) $bloques, $laminas[0][1]['imagen'] ?? '');
+    echo '<div class="hero"><div class="an"><div><h1>Ofertas y demos de ' . h($cuales) . '</h1><p>Los juegos con mejor nota y más rebaja en las tiendas oficiales de España, y las demos que merece la pena probar.</p></div>';
+    if ($laminas) {
+        echo '<section class="ca" aria-roledescription="carrusel" aria-label="Ofertas y demos destacadas"><div class="pi">';
+        foreach ($laminas as $i => [$t, $j]) {
+            echo '<div class="la' . ($i ? '' : ' on') . '"><p class="do">' . h($t) . '</p>';
+            video($j, !$i);
+            echo precioHtml($j) . '<p class="t"><a href="' . base() . h(rutaJuego($j)) . '">' . h($j['titulo']) . '</a></p><p class="m">'
+                . strip_tags(implode('. ', array_filter([$j['nota'] !== null && $j['nota_votos'] >= 5 ? notaHtml($j) : '', $j['demo'] ? 'Con demo gratis' : '', plazo($j)]))) . '</p></div>';
+        }
+        echo '</div><div class="mn" hidden><button type="button" class="an1" aria-label="Anterior">‹</button><button type="button" class="ps"></button>'
+            . '<button type="button" class="si" aria-label="Siguiente">›</button><span class="cu">1 de ' . count($laminas) . '</span></div></section>';
+    }
+    echo '</div></div><div class="an">';
+    if (!$bloques) echo '<p>Todavía no hay ofertas cargadas. Vuelve en unos minutos.</p>';
+    foreach ($bloques as [$t, $r, $l]) {
+        echo '<section class="es"><div class="ti"><h2>' . h($t) . '</h2><a href="' . base() . $r . '">Ver ' . 'todas las ' . h(mb_strtolower(strtok($t, ' '))) . ' de ' . h(substr(strstr($t, ' '), 1)) . '</a></div><div class="fila">';
+        foreach ($l as $j) tarjeta($j);
+        echo '</div></section>';
+    }
+    echo '<section class="es"><div class="ti"><h2>Preguntas frecuentes</h2></div>';
+    foreach ($faq as $p => $r) echo '<details class="pf"><summary>' . h($p) . '</summary><p>' . h($r) . '</p></details>';
+    echo '</section></div>';
+    pie();
+}
+
 /** Juego destacado: uno distinto cada día entre los populares con buena nota y buen descuento */
 function destacado(): ?array
 {
-    $f = consultar(['nota' => '80', 'dto' => '50', 'edad' => '16'], 60)[2];
+    $f = consultar(['nota' => '80', 'dto' => '50', 'orden' => 'top'], 60)[2];
     $f = array_values(array_filter($f, fn($j) => $j['nota_votos'] >= 50 && $j['trailer'])) ?: $f;
     $f = array_slice($f, 0, 12);
     return $f ? $f[(int) date('z') % count($f)] : null;
@@ -1455,7 +1891,7 @@ function portada(): void
     $d = destacado();
     $faq = preguntas();
     $la = pl('largo');
-    $desc = 'Juegos de ' . pl('ambas') . ' rebajados en la ' . pl('tienda') . ' de España, con nota, tráiler, jugadores y edad recomendada.';
+    $desc = 'Juegos de ' . pl('ambas') . ' rebajados en ' . pl('en') . ', con nota, tráiler, jugadores y edad recomendada.';
     $ld = [['@type' => 'CollectionPage', 'name' => "Ofertas de $la", 'description' => $desc, 'url' => absoluta(raiz()), 'inLanguage' => 'es-ES',
             'mainEntity' => listaLd("Ofertas de $la", $filas, $total)],
         ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($p, $r) => ['@type' => 'Question', 'name' => $p,
@@ -1463,16 +1899,17 @@ function portada(): void
     cabecera('Ofertas de ' . pl('ambas') . ' (' . mes() . ')', $desc, absoluta(raiz()), $ld, (bool) $filas, $d['imagen'] ?? '');
     ?>
 <div class="hero"><div class="an"><div><h1>Ofertas de <?= $la ?> que merecen la pena</h1>
-<p><?= plat() === 'ps5' ? 'Lo más popular de lo rebajado en la PlayStation Store' : 'Todo lo rebajado en la eShop' ?> de España, con su nota y su tráiler para decidir antes de comprar.</p>
+<p><?= plat() === 'switch' ? 'Todo lo rebajado' : 'Lo más popular de lo rebajado' ?> en <?= pl('en') ?>, con su nota y su tráiler para decidir antes de comprar.</p>
 <p><?= h(resumen([], $total)) ?></p></div>
 <?php if ($d) {
         echo '<div>';
         video($d, true);
-        echo precioHtml($d) . '<p class="t"><a href="' . base() . h(rutaJuego($d)) . '">' . h($d['titulo']) . '</a></p><p class="m">Nota ' . round($d['nota']) . ' de 100. ' . strip_tags(plazo($d)) . '.</p></div>';
+        echo precioHtml($d) . '<p class="t"><a href="' . base() . h(rutaJuego($d)) . '">' . h($d['titulo']) . '</a></p><p class="m">' . strip_tags(notaHtml($d)) . '. ' . (plazo($d) ? strip_tags(plazo($d)) . '.' : '') . '</p></div>';
     } ?>
 </div></div><div class="an">
 <?php
     $estantes = [
+        ['Mejores ofertas', '/mejores-ofertas', ['orden' => 'top']],
         ['Promociones más recientes', '/ofertas-recientes', ['desde' => '15', 'orden' => 'inicio']],
         ['Demos más recientes', '/demos-recientes', ['demo' => '1', 'estreno' => '120', 'orden' => 'demo']],
         ['Acaban pronto', '/acaban-pronto', ['dias' => '3']],
@@ -1483,6 +1920,8 @@ function portada(): void
         ['Switch 2', '/switch-2', ['consola' => '2']],
     ];
     if (plat() === 'ps5') $estantes = [
+        ['Mejores ofertas', '/ps5/mejores-ofertas', ['orden' => 'top']],
+        ['Con demo gratis', '/ps5/demos', ['demo' => '1', 'orden' => 'top']],
         ['Promociones más recientes', '/ps5/ofertas-recientes', ['desde' => '15', 'orden' => 'inicio']],
         ['Los más populares', '/ps5/version-ps5', ['consola' => '5']],
         ['Acaban pronto', '/ps5/acaban-pronto', ['dias' => '3']],
@@ -1490,6 +1929,14 @@ function portada(): void
         ['Para jugar con niños', '/ps5/edad/7', ['edad' => '7', 'jugadores' => '2', 'nota' => '60']],
         ['Para dos o más', '/ps5/jugadores/2', ['jugadores' => '2', 'nota' => '70', 'orden' => 'descuento']],
         ['PS4', '/ps4', ['consola' => '4']],
+    ];
+    if (plat() === 'steam') $estantes = [
+        ['Mejores ofertas', '/steam/mejores-ofertas', ['orden' => 'top']],
+        ['Con demo gratis', '/steam/demos', ['demo' => '1', 'orden' => 'top']],
+        ['Promociones más recientes', '/steam/ofertas-recientes', ['desde' => '15', 'orden' => 'inicio']],
+        ['Los más populares', '/steam', []],
+        ['Los mejor valorados por menos de 5 €', '/steam/precio/5', ['max' => '5', 'nota' => '90', 'orden' => 'top']],
+        ['Para jugar en equipo', '/steam/cooperativos', ['modo' => 'Cooperativo', 'orden' => 'top']],
     ];
     $vistos = $d ? [$d['titulo'] => 1] : [];
     foreach ($estantes as [$t, $r, $f]) {
@@ -1506,18 +1953,6 @@ function portada(): void
         echo "<section class=\"es\"><div class=\"ti\"><h2>$t</h2><a href=\"" . base() . "$r\">Ver todos</a></div><div class=\"fila\">";
         foreach ($e as $j) tarjeta($j, $r === '/demos-recientes');
         echo '</div></section>';
-    }
-    if (plat() === 'switch' && hayPs()) {
-        plat('ps5');
-        $e = $aqui = [];
-        foreach (consultar(['nota' => '75', 'dto' => '30', 'consola' => '5'], 30)[2] ?: consultar([], 30)[2] as $j) if (!isset($aqui[$j['titulo']]) && count($e) < 4) {
-            $aqui[$j['titulo']] = 1;
-            $e[] = $j;
-        }
-        echo '<section class="es"><div class="ti"><h2>También en PS5</h2><a href="' . base() . '/ps5">Ver las ofertas de PS5</a></div><div class="fila">';
-        foreach ($e as $j) tarjeta($j);
-        echo '</div></section>';
-        plat('switch');
     }
     echo '<section class="es" id="todas"><div class="ti"><h2>Todas las ofertas</h2></div>';
     filtros(false);
@@ -1539,13 +1974,13 @@ function listado(string $ruta, string $titulo, string $desc, string $corto, arra
     $_GET = $filtros + $_GET;
     [$total, $pag, $filas] = consultar();
     $q = trim($_GET['q'] ?? '');
-    if ($q !== '') [$titulo, $desc, $corto] = ["Resultados de “{$q}”", 'Juegos en oferta o con demo cuyo título o editora coincide con la búsqueda.', 'Búsqueda'];
+    if ($q !== '') [$titulo, $desc, $corto] = ["Resultados de “{$q}”", 'Juegos en oferta o con demo, de cualquier consola, cuyo título o editora coincide con la búsqueda.', 'Búsqueda'];
     elseif ($ruta === raiz()) {
         $como = isset($_GET['desde']) ? '/ofertas-recientes' : (isset($_GET['estreno']) ? '/demos-recientes' : (($_GET['novedades'] ?? '') === '15' ? '/novedades' : (($_GET['demo'] ?? '') === '1' ? '/demos' : '')));
         if ($x = secciones()[pl('pre') . $como] ?? null) [, $titulo, $desc, $corto] = $x;
     }
     $canonica = absoluta($ruta) . ($indexar && $pag > 1 ? "?pag=$pag" : '');
-    $migas = ['Ofertas' . (plat() === 'ps5' ? ' de PS5' : '') => raiz(), $corto => $ruta];
+    $migas = [(plat() === 'todo' ? 'Inicio' : 'Ofertas de ' . pl('corto')) => raiz(), $corto => $ruta];
     $res = $q === '' || $total ? resumen($_GET, $total) : '';
     $ld = [['@type' => 'CollectionPage', 'name' => $titulo, 'description' => $desc, 'url' => $canonica, 'inLanguage' => 'es-ES',
         'mainEntity' => listaLd($titulo, $filas, $total, ($pag - 1) * $CFG['por_pagina'])], migas($migas)];
@@ -1558,7 +1993,7 @@ function listado(string $ruta, string $titulo, string $desc, string $corto, arra
     $tipo = explode('/', $sin($ruta))[1] ?? '';
     $her = array_filter(secciones(), fn($r) => in_array($tipo, ['precio', 'edad', 'jugadores', 'genero', 'editora'], true) ? str_starts_with($sin($r), "/$tipo/") : substr_count($sin($r), '/') === 1, ARRAY_FILTER_USE_KEY);
     echo '<ul class="ch">';
-    $feed = ['/novedades' => '/rss', '/ofertas-recientes' => '/rss/ofertas', '/demos-recientes' => '/rss/demos', '/ps5/ofertas-recientes' => '/ps5/rss'][$ruta] ?? '';
+    $feed = ['/novedades' => '/rss', '/ofertas-recientes' => '/rss/ofertas', '/demos-recientes' => '/rss/demos', '/ps5/ofertas-recientes' => '/ps5/rss', '/steam/ofertas-recientes' => '/steam/rss'][$ruta] ?? '';
     if ($feed) echo '<li><a href="' . base() . $feed . '">RSS</a></li>';
     foreach ($her as $r => $x) echo '<li><a href="' . base() . h($r) . '"' . ($r === $ruta ? ' aria-current="page"' : '') . '>' . h($x[3]) . '</a></li>';
     echo '</ul>';
@@ -1616,8 +2051,8 @@ function ficha(string $id, string $ruta): void
         header('Location: ' . absoluta(rutaJuego($j)), true, 301);
         return;
     }
-    plat($j['consola'] >= 4 ? 'ps5' : 'switch');
-    $ti = pl('tienda');
+    plat(platDe($j['consola']));
+    $en = pl('en');
     $viva = enOferta($j);
     $demo = $j['activa'] && $j['demo'];
     $cons = consola($j);
@@ -1628,13 +2063,14 @@ function ficha(string $id, string $ruta): void
     $esp = str_starts_with($idi, 'español');
 
     // Texto con los datos del juego
-    $txt = $viva ? "{$j['titulo']} para $cons cuesta ahora " . euros($j['precio_oferta']) . " en la $ti de España, un {$j['descuento']}% menos que los " . euros($j['precio'])
+    $txt = $viva ? "{$j['titulo']} para $cons cuesta ahora " . euros($j['precio_oferta']) . " en $en, un {$j['descuento']}% menos que los " . euros($j['precio'])
             . ' habituales' . ($j['oferta_inicio'] ? ($j['consola'] >= 4 ? '. La vimos por primera vez el ' : '. La oferta empezó el ') . dia($j['oferta_inicio']) . (fin($j) ? ' y dura hasta el ' . fin($j) : '') : (fin($j) ? '. La oferta dura hasta el ' . fin($j) : '')) . '.'
-        : "{$j['titulo']} para $cons no está rebajado ahora mismo en la $ti de España" . ($j['activa'] && $j['precio'] > 0 ? ' y cuesta ' . euros($j['precio']) : '') . '.';
+        : "{$j['titulo']} para $cons no está rebajado ahora mismo en $en" . ($j['activa'] && $j['precio'] > 0 ? ' y cuesta ' . euros($j['precio']) : '') . '.';
     if ($demo) $txt .= ' Tiene una demo gratis para probarlo antes de comprar.';
     if ($j['jugadores_max']) $txt .= $j['jugadores_max'] > 1 ? " Admite hasta {$j['jugadores_max']} jugadores" : ' Es para un jugador';
     if ($j['edad'] !== null) $txt .= ($j['jugadores_max'] ? ' y tiene' : ' Tiene') . " clasificación PEGI {$j['edad']}";
     if ($j['jugadores_max'] || $j['edad'] !== null) $txt .= '.';
+    if (!$j['jugadores_max'] && ($m = jugadores($j)) !== '') $txt .= " Modos de juego: $m.";
     if ($idi !== '') $txt .= $esp ? ' Está disponible en español.' : ' La tienda no indica que esté en español.';
     $s = db()->prepare('SELECT MIN(precio) p, MIN(dia) d, COUNT(*) n FROM historial WHERE id=?');
     $s->execute([$id]);
@@ -1658,11 +2094,11 @@ function ficha(string $id, string $ruta): void
     if ($venta) $juego['offers'] = array_filter(['@type' => 'Offer', 'price' => number_format($viva ? $j['precio_oferta'] : $j['precio'], 2, '.', ''),
         'priceCurrency' => 'EUR', 'validFrom' => $viva ? $j['oferta_inicio'] : null, 'priceValidUntil' => $viva && $j['oferta_fin'] ? substr($j['oferta_fin'], 0, 10) : null,
         'availability' => 'https://schema.org/InStock', 'itemCondition' => 'https://schema.org/NewCondition', 'url' => $j['url'],
-        'seller' => ['@type' => 'Organization', 'name' => $j['consola'] >= 4 ? 'PlayStation Store' : 'Nintendo eShop'],
+        'seller' => ['@type' => 'Organization', 'name' => TIENDA[plat()]],
         'priceSpecification' => !$viva ? null : ['@type' => 'UnitPriceSpecification', 'priceType' => 'https://schema.org/StrikethroughPrice',
             'price' => number_format($j['precio'], 2, '.', ''), 'priceCurrency' => 'EUR']]);
     $corto = CORTA[$j['consola']];
-    $migas = ['Ofertas' => raiz(), $corto => [1 => '/switch', 2 => '/switch-2', 4 => '/ps4', 5 => '/ps5/version-ps5'][$j['consola']], $j['titulo'] => $ruta];
+    $migas = ['Inicio' => '/', $corto => [1 => '/switch', 2 => '/switch-2', 4 => '/ps4', 5 => '/ps5', 9 => '/steam'][$j['consola']], $j['titulo'] => $ruta];
     cabecera($viva ? "{$j['titulo']} en oferta para $corto: " . euros($j['precio_oferta']) . " (-{$j['descuento']}%)" : "{$j['titulo']} para $corto: " . ($demo ? 'demo gratis, ' : '') . 'precio, nota y tráiler',
         mb_strimwidth($txt, 0, 300, '…'), $url, [$juego, migas($migas)], true, $j['imagen']);
 
@@ -1672,12 +2108,12 @@ function ficha(string $id, string $ruta): void
     videoFicha($j);
     echo '<div class="pa"><h1>' . h($j['titulo']) . '</h1>';
     echo $viva ? precioHtml($j) . '<p>' . plazo($j) . '</p>' : (($j['activa'] ? precioHtml($j) : '') ?: '<p>Ahora mismo no está en oferta.</p>');
-    if ($demo) echo '<p><strong>Tiene demo gratis.</strong> Se descarga desde su página en la eShop.</p>';
-    echo '<a class="bo" href="' . h($j['url']) . '" rel="nofollow noopener" target="_blank">Ver en la ' . $ti . '</a>';
-    if ($j['nota'] !== null) echo '<div class="no"><b>' . round($j['nota']) . '</b><span>sobre 100, con ' . votos($j) . ' en IGDB' . ($j['nota_votos'] < 5 ? '. Son pocos votos para fiarse' : '') . '</span></div>';
+    if ($demo) echo '<p><strong>Tiene demo gratis.</strong> ' . ($j['demo_url'] ? '<a href="' . h($j['demo_url']) . '" rel="nofollow noopener" target="_blank">Ir a la demo</a>' : 'Se descarga desde su página en la tienda.') . '</p>';
+    echo '<a class="bo" href="' . h($j['url']) . '" rel="nofollow noopener" target="_blank">Ver en ' . ['switch' => 'la eShop', 'ps5' => 'la PlayStation Store', 'steam' => 'Steam'][plat()] . '</a>';
+    if ($j['nota'] !== null) echo '<div class="no"><b>' . round($j['nota']) . '</b><span>' . ($j['consola'] == 9 ? '% de reseñas positivas en Steam, de ' . votos($j) : 'sobre 100, con ' . votos($j) . ' en IGDB') . ($j['nota_votos'] < 5 ? '. Son pocos votos para fiarse' : '') . '</span></div>';
     echo '<dl>';
     $lg = implode(', ', array_map(fn($x) => '<a href="' . base() . pl('pre') . '/genero/' . slug($x) . '">' . h($x) . '</a>', $gen));
-    foreach ([($j['consola'] >= 4 ? 'Oferta vista desde' : 'Oferta desde') => $viva ? dia($j['oferta_inicio']) : '', 'Demo desde' => $demo ? dia($j['demo_desde']) : '', 'Consola' => $cons, 'Género' => $lg, 'Jugadores' => ucfirst(jugadores($j)), 'Edad' => $j['edad'] !== null ? 'PEGI ' . (int) $j['edad'] : '',
+    foreach ([($j['consola'] >= 4 ? 'Oferta vista desde' : 'Oferta desde') => $viva ? dia($j['oferta_inicio']) : '', 'Demo desde' => $demo ? dia($j['demo_desde']) : '', 'Consola' => $cons, 'Género' => $lg, ($j['jugadores_max'] ? 'Jugadores' : 'Modos') => ucfirst(jugadores($j)), 'Edad' => $j['edad'] !== null ? 'PEGI ' . (int) $j['edad'] : '',
         'Idiomas' => ucfirst($idi), 'Editora' => $edi ? '<a href="' . base() . pl('pre') . '/editora/' . h($edi) . '">' . h($j['editor']) . '</a>' : h($j['editor']),
         'Lanzamiento' => !$j['lanzamiento'] ? '' : ($j['lanzamiento'] >= '2040' ? 'Sin fecha' : date('d/m/Y', strtotime($j['lanzamiento'])))] as $k => $v)
         if ($v !== '') echo "<dt>$k</dt><dd>$v</dd>";
@@ -1740,10 +2176,10 @@ function rss(string $tipo): void
     header('Content-Type: application/rss+xml; charset=utf-8');
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
         . '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><channel>'
-        . '<title>' . $x("Ofertas de " . pl('corto') . ": $que") . '</title><link>' . $x(absoluta(plat() === 'ps5' ? '/ps5/ofertas-recientes' : '/novedades')) . '</link>'
-        . '<description>' . $x("Juegos de " . pl('ambas') . ": $que en la " . pl('tienda') . ' de España') . '</description><language>es-es</language><ttl>60</ttl>'
+        . '<title>' . $x("Ofertas de " . pl('corto') . ": $que") . '</title><link>' . $x(absoluta(pl('pre') ? pl('pre') . '/ofertas-recientes' : '/novedades')) . '</link>'
+        . '<description>' . $x("Juegos de " . pl('ambas') . ": $que en " . pl('en')) . '</description><language>es-es</language><ttl>60</ttl>'
         . ($filas ? '<lastBuildDate>' . gmdate(DATE_RSS, strtotime($filas[0]['fecha'])) . '</lastBuildDate>' : '')
-        . '<atom:link rel="self" type="application/rss+xml" href="' . $x(absoluta(plat() === 'ps5' ? '/ps5/rss' : '/rss' . ($tipo ? "/$tipo" : '')) . ($_GET ? '?' . http_build_query($_GET) : '')) . "\"/>\n";
+        . '<atom:link rel="self" type="application/rss+xml" href="' . $x(absoluta(pl('pre') . '/rss' . ($tipo ? "/$tipo" : '')) . ($_GET ? '?' . http_build_query($_GET) : '')) . "\"/>\n";
     foreach ($filas as $j) {
         $c = CORTA[$j['consola']];
         $url = absoluta(rutaJuego($j));
@@ -1752,7 +2188,7 @@ function rss(string $tipo): void
             $txt = 'Antes ' . euros($j['precio']) . '. En oferta desde el ' . dia($j['fecha']) . (fin($j) ? ' hasta el ' . fin($j) : '') . '.';
         } else {
             $tit = "{$j['titulo']} ($c): demo gratis";
-            $txt = 'Ya tiene demo gratis en la eShop.' . (enOferta($j) ? ' Además está rebajado a ' . euros($j['precio_oferta']) . '.' : ($j['precio'] > 0 ? ' El juego cuesta ' . euros($j['precio']) . '.' : ''));
+            $txt = 'Ya tiene demo gratis en ' . pl('en') . '.' . (enOferta($j) ? ' Además está rebajado a ' . euros($j['precio_oferta']) . '.' : ($j['precio'] > 0 ? ' El juego cuesta ' . euros($j['precio']) . '.' : ''));
         }
         if ($j['nota'] !== null && $j['nota_votos'] >= 5) $txt .= ' Nota ' . round($j['nota']) . ' de 100.';
         if ($j['resumen'] !== '') $txt .= ' ' . $j['resumen'];
@@ -1772,10 +2208,10 @@ function sitemap(): void
 {
     header('Content-Type: application/xml; charset=utf-8');
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\n";
-    $rutas = array_merge(['/'], array_keys(secciones()));
-    if (hayPs()) {
-        plat('ps5');
-        $rutas = array_merge($rutas, ['/ps5'], array_keys(secciones()));
+    $rutas = ['/'];
+    foreach (['switch', 'ps5', 'steam'] as $p) if (hay($p)) {
+        plat($p);
+        $rutas = array_merge($rutas, [raiz()], array_keys(secciones()));
     }
     foreach ($rutas as $r) echo '<url><loc>' . h(absoluta($r)) . "</loc></url>\n";
     // lastmod = último cambio de precio
@@ -1796,17 +2232,26 @@ if ($ruta === '/index.php') $ruta = '/';
 $limpia = !array_diff(array_keys($_GET), ['pag']); // con filtros en la URL no se indexa
 
 if (preg_match('~^/ps[45](/|$)~', $ruta)) plat('ps5');
-if ($ruta === raiz()) {
-    if (!array_filter($_GET, fn($v) => $v !== '')) portada();
-    else listado(raiz(), 'Todas las ofertas de ' . pl('largo'), 'Juegos de ' . pl('ambas') . ' rebajados en la ' . pl('tienda') . ' de España.', 'Todas', [], $limpia);
+elseif (preg_match('~^/steam(/|$)~', $ruta)) plat('steam');
+$filtrado = (bool) array_filter($_GET, fn($v) => $v !== '');
+
+if ($ruta === '/' && !$filtrado) {
+    portadaTodo();
+} elseif ($ruta === '/' && trim($_GET['q'] ?? '') !== '') {
+    plat('todo');
+    listado('/', 'Resultados', '', 'Búsqueda', [], false);
+} elseif ($ruta === '/' || $ruta === raiz()) {
+    // Los filtros antiguos sobre / son los de Switch
+    if (!$filtrado) portada();
+    else listado(raiz(), 'Todas las ofertas de ' . pl('largo'), 'Juegos de ' . pl('ambas') . ' rebajados en ' . pl('en') . '.', 'Todas', [], $limpia);
 } elseif ($ruta === '/cron') {
     cron();
 } elseif ($ruta === '/json') {
     salidaJson();
 } elseif (in_array($ruta, ['/rss', '/rss.xml', '/rss/ofertas', '/rss/demos'], true)) {
     rss(['/rss/ofertas' => 'ofertas', '/rss/demos' => 'demos'][$ruta] ?? '');
-} elseif ($ruta === '/ps5/rss') {
-    rss('ofertas');
+} elseif ($ruta === '/ps5/rss' || $ruta === '/steam/rss') {
+    rss('');
 } elseif ($ruta === '/sitemap.xml') {
     sitemap();
 } elseif ($ruta === '/robots.txt') {
