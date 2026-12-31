@@ -1,0 +1,26 @@
+# SOLO LECTURA de la carpeta cuponesdescuento. El repo es publico: el resultado sale cifrado y el registro no muestra nada.
+name: cuponesdescuento
+on:
+  push:
+    branches: [cuponesdescuento]
+permissions:
+  contents: read
+concurrency: cuponesdescuento
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          U: ${{ secrets.FTPUSER }}
+          P: ${{ secrets.FTPPASS }}
+        run: python3 leer.py
+      - run: |
+          tar czf t.tgz out
+          openssl cms -encrypt -binary -aes256 -outform DER -in t.tgz -out salida.bin pub.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salida
+          path: salida.bin
+          retention-days: 1
