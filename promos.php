@@ -264,6 +264,14 @@ if (!empty($F['chollometro']) && quedaTiempo()) {
                 ej('INSERT OR IGNORE INTO vistos (url, fecha) VALUES (:u, 0)', [':u' => $u]);
                 $n++;
             }
+            // si no hay enlaces en el HTML, van dentro del JSON de la página
+            if (!$n && preg_match_all('#https:\\\\?/\\\\?/www\.chollometro\.com\\\\?/ofertas\\\\?/([a-z0-9-]+-\d+)#', $r['html'], $m)) {
+                foreach (array_unique($m[1]) as $sl) { ej('INSERT OR IGNORE INTO vistos (url, fecha) VALUES (:u, 0)', [':u' => 'https://www.chollometro.com/ofertas/' . $sl]); $n++; }
+            }
+            if (!$n && preg_match_all('#href="(?:https://www\.chollometro\.com)?/ofertas/([a-z0-9-]+-\d+)#', $r['html'], $m)) {
+                foreach (array_unique($m[1]) as $sl) { ej('INSERT OR IGNORE INTO vistos (url, fecha) VALUES (:u, 0)', [':u' => 'https://www.chollometro.com/ofertas/' . $sl]); $n++; }
+            }
+            if (!$n) out('⚠ Chollometro: página de ' . strlen($r['html']) . ' bytes sin enlaces; título: ' . htmlspecialchars(mb_substr(limpio(preg_match('#<title>(.*?)</title>#s', $r['html'], $m) ? $m[1] : ''), 0, 80)));
         }
         out("✔ Chollometro: HTTP {$r['code']}, $n ofertas en la categoría de muestras");
     }

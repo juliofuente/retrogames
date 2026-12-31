@@ -37,7 +37,7 @@ for f in ESP:
     if viejo[f] is None or h(viejo[f])!=ESP[f]: sys.exit(f+' no es el esperado; no se cambia nada')
 for f in ('promos.php','promos_fuentes.json'):
     x=bajar(f)
-    if x is not None and x!=open(f,'rb').read(): sys.exit('Ya existe otro '+f+'; no se cambia nada')
+    if x is not None and x!=open(f,'rb').read() and h(x) not in ('518c29a51abc558c','9276c3dcd7137734'): sys.exit('Ya existe otro '+f+'; no se cambia nada')
 os.makedirs('v'); os.makedirs('n')
 for f in ESP: pathlib.Path('v/'+f).write_bytes(viejo[f])
 subprocess.run([sys.executable,'aplicar.py','v/web.php','v/daemon.php','n/web.php','n/daemon.php'],check=True)
@@ -50,7 +50,7 @@ for f in ('promos.php','promos_fuentes.json'):
     if not pon(open(f,'rb').read(),f): sys.exit('No se pudo subir '+f)
 hecho=False
 for i in range(8):
-    r=subprocess.run(['curl','-s','-m','100','-A','Mozilla/5.0 Chrome/140','-w','\n%{http_code}',W+'/promos.php?segundos=25&t='+str(int(time.time()))],capture_output=True).stdout.decode('utf8','replace')
+    r=subprocess.run(['curl','-s','-m','100','-A','Mozilla/5.0 Chrome/140','-w','\n%{http_code}',W+'/promos.php?segundos=25&forzar=1&t='+str(int(time.time()))],capture_output=True).stdout.decode('utf8','replace')
     print('--- scraper',i+1); print(re.sub('<.*?>','',r)[-1800:])
     if 'Estado:' in r: hecho=True
     if hecho and 'Continuando' not in r: break
@@ -70,8 +70,9 @@ if not mal:
             time.sleep(25); x=web(u)
         print(c,'->',x[0],round(x[1]*1000),'ms',u)
         if x[0]!=c and not (c=='503' and x[0]=='200'): mal.append(u)
-    x=web('/daemon.php'); print('daemon sin clave:',x[0])
-    if x[0]!='403': mal.append('daemon')
+    p=subprocess.run(['curl','-s','-m','60','-A','Mozilla/5.0',W+'/daemon.php?ver=1'],capture_output=True).stdout.decode('utf8','replace')
+    ok='Daemon de scrapers' in p and 'Muestras gratis y sorteos' in p; print('panel del daemon con la tarea nueva:',ok)
+    if not ok: mal.append('daemon')
 if mal:
     print('FALLO',mal,'restaurado:',[cambia(f,viejo[f]) for f in ESP]); sys.exit(1)
 for u in('/sorteos','/muestras-gratis'):

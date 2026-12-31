@@ -1,9 +1,7 @@
 {
   "_ayuda": "promos: fichas de páginas oficiales. tipo: muestra o sorteo. Fechas en AAAAMMDD o null. compra: true si obliga a comprar. Borra una ficha y dejará de salir. listados: páginas oficiales donde cada enlace lleva el plazo en su texto.",
   "chollometro": true,
-  "listados": [
-    { "marca": "El Corte Inglés", "url": "https://www.elcorteingles.es/sorteos-y-concursos/bases-legales/", "ambito": "España" }
-  ],
+  "listados": [],
   "promos": [
     { "tipo": "muestra", "marca": "Dodot", "titulo": "4 pañales Dodot Sensitive gratis", "categoria": "Bebé",
       "premio": "Una muestra de 4 pañales Dodot Sensitive, de talla 1 o talla 2, que llega a casa por correo.",
