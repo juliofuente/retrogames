@@ -1,5 +1,4 @@
-# Sube la cache de cuponesdescuento por FTP con copia previa y restauracion si algo falla.
-# Solo actua si el index.php del servidor es exactamente el esperado. El registro es publico: solo rutas y tiempos.
+# Sube la seccion de sorteos y muestras a cuponesdescuento por FTP, con copia previa y restauracion si algo falla.
 name: cuponesdescuento
 on:
   push:
@@ -10,7 +9,7 @@ concurrency: cuponesdescuento
 jobs:
   subir:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - env:

@@ -1,0 +1,128 @@
+
+// ---------------------------------------------------------------------
+// MUESTRAS GRATIS Y SORTEOS (promos.db, la llena promos.php)
+// ---------------------------------------------------------------------
+function dbPromos() {
+    static $c = null;
+    if ($c === null) {
+        $c = false;
+        if (is_file(__DIR__ . '/promos.db')) { $c = new SQLite3(__DIR__ . '/promos.db', SQLITE3_OPEN_READONLY); $c->busyTimeout(1000); }
+    }
+    return $c;
+}
+function qpr($sql, $params = []) {
+    if (cupoBloqueada('promos')) return [];
+    $db = dbPromos();
+    if (!$db) return [];
+    $st = @$db->prepare($sql);
+    if (!$st) { cupoFallo($db, 'promos'); return []; }
+    foreach ($params as $k => $v) $st->bindValue($k, $v);
+    $r = @$st->execute();
+    if (!$r) cupoFallo($db, 'promos');
+    $out = [];
+    while ($r && ($x = $r->fetchArray(SQLITE3_ASSOC))) $out[] = $x;
+    return $out;
+}
+function promosActivas($tipo) {
+    return qpr("SELECT * FROM promos WHERE tipo = :t AND status = 'activa' AND (hasta IS NULL OR hasta >= :h) ORDER BY hasta IS NULL, hasta, fecha_alta DESC, id DESC", [':t' => $tipo, ':h' => (int)date('Ymd')]);
+}
+function hayPromos() { return is_file(__DIR__ . '/promos.db'); }
+const PROMOS_TXT = [
+    'muestra' => ['ruta' => '/muestras-gratis', 'nombre' => 'Muestras gratis', 'uno' => 'muestra gratis', 'varios' => 'muestras gratis', 'boton' => 'Pedir muestra'],
+    'sorteo'  => ['ruta' => '/sorteos', 'nombre' => 'Sorteos', 'uno' => 'sorteo gratis', 'varios' => 'sorteos', 'boton' => 'Participar'],
+];
+
+function cardPromo($p) {
+    global $HOY;
+    $T = PROMOS_TXT[$p['tipo']];
+    $d = diasHasta($p['hasta']);
+    $futuro = $p['desde'] && $p['desde'] > $HOY;
+    if ($futuro)          [$g, $q] = [substr(fechaTxt($p['desde']), 0, 5), 'empieza'];
+    elseif ($d === null)  [$g, $q] = ['0 €', 'sin fecha fin'];
+    elseif ($d <= 0)      [$g, $q] = ['Hoy', 'último día'];
+    else                  [$g, $q] = [$d, $d == 1 ? 'día queda' : 'días quedan'];
+    $b = [];
+    if ($p['categoria']) $b[] = '<span class="badge">' . e($p['categoria']) . '</span>';
+    if ($p['compra'] !== null) $b[] = $p['compra'] ? '<span class="badge b-pronto">Pide compra</span>' : '<span class="badge b-ok">Sin compra</span>';
+    if ($p['ambito'] && $p['ambito'] !== 'España') $b[] = '<span class="badge b-pronto">Solo ' . e($p['ambito']) . '</span>';
+    if ($p['ganadores']) $b[] = '<span class="badge">' . (int)$p['ganadores'] . ($p['ganadores'] == 1 ? ' ganador' : ' ganadores') . '</span>';
+    $h  = '<article class="cupon" id="promo-' . (int)$p['id'] . '" data-sincompra="' . ($p['compra'] !== null && !$p['compra'] ? 1 : 0) . '" data-pronto="' . (!$futuro && $d !== null && $d <= 7 ? 1 : 0) . '" data-espana="' . ($p['ambito'] === 'España' ? 1 : 0) . '">';
+    $h .= '<div class="cupon-label"><strong>' . e($g) . '</strong><span>' . e($q) . '</span></div><div class="cupon-body">';
+    if ($p['marca']) $h .= '<span class="cupon-tienda">' . e($p['marca']) . '</span>';
+    $h .= '<h3>' . e($p['titulo']) . '</h3>' . ($b ? '<p class="badges">' . implode(' ', $b) . '</p>' : '');
+    if ($p['premio']) $h .= '<p style="margin:0 0 4px">' . e($p['premio']) . '</p>';
+    $m = [];
+    if ($p['desde'] && $p['hasta']) $m[] = 'Del ' . fechaTxt($p['desde']) . ' al ' . fechaTxt($p['hasta']);
+    elseif ($p['hasta']) $m[] = 'Hasta el ' . fechaTxt($p['hasta']);
+    if ($p['fuente'] === 'chollometro') $m[] = 'Vista en Chollometro el ' . fechaTxt($p['fecha_alta']);
+    if ($m) $h .= '<p class="meta">' . e(implode(' · ', $m)) . '</p>';
+    if ($p['como'] || $p['requisitos']) $h .= '<details class="cond"><summary>Cómo ' . ($p['tipo'] === 'muestra' ? 'pedirla' : 'participar') . '</summary><p>' . e(trim($p['como'] . ' ' . $p['requisitos'])) . '</p></details>';
+    $h .= '</div><div class="cupon-cta"><a class="btn" href="' . e($p['url']) . '" target="_blank" rel="nofollow noopener">' . ($futuro ? 'Ver bases' : ($p['fuente'] === 'listado' ? 'Ver sorteo' : $T['boton'])) . '</a>';
+    if ($p['url_bases'] && $p['url_bases'] !== $p['url']) $h .= '<a class="ver-mas" style="display:block;text-align:center;margin-top:6px" href="' . e($p['url_bases']) . '" target="_blank" rel="nofollow noopener">Bases</a>';
+    return $h . '</div></article>';
+}
+
+function paginaPromos($tipo) {
+    global $CFG, $MES_ANIO;
+    $T = PROMOS_TXT[$tipo]; $O = PROMOS_TXT[$tipo === 'sorteo' ? 'muestra' : 'sorteo'];
+    $ps = promosActivas($tipo);
+    $n = count($ps);
+    $migas = [['Inicio', '/'], [$T['nombre'], $T['ruta']]];
+    $h1 = $tipo === 'sorteo' ? "Sorteos y concursos gratis de $MES_ANIO" : "Muestras gratis a domicilio de $MES_ANIO";
+    $b  = breadcrumbs($migas) . '<h1>' . e($h1) . '</h1>';
+    $b .= '<p class="sub">' . ($tipo === 'sorteo'
+        ? 'Sorteos en plazo organizados por las propias marcas, ordenados por los que antes terminan. El botón te lleva a la página oficial.'
+        : 'Muestras que las marcas envían a casa o reparten en tienda. El botón te lleva a la página donde se piden.') . '</p>';
+    $b .= '<p><a class="ver-mas" href="' . $O['ruta'] . '">Ver también ' . e(mb_strtolower($O['nombre'])) . ' »</a></p>';
+    if ($n) {
+        $c = ['sincompra' => 0, 'pronto' => 0, 'espana' => 0]; $cards = '';
+        foreach ($ps as $p) {
+            $cards .= cardPromo($p);
+            $c['sincompra'] += $p['compra'] !== null && !$p['compra'] ? 1 : 0;
+            $c['pronto']    += $p['hasta'] && diasHasta($p['hasta']) <= 7 && !($p['desde'] && $p['desde'] > (int)date('Ymd')) ? 1 : 0;
+            $c['espana']    += $p['ambito'] === 'España' ? 1 : 0;
+        }
+        $fl = '';
+        foreach (['sincompra' => 'Sin compra', 'pronto' => 'Terminan esta semana', 'espana' => 'Toda España'] as $k => $txt)
+            if ($c[$k] && $c[$k] < $n) $fl .= '<button type="button" data-pf="' . $k . '">' . $txt . ' <span>' . $c[$k] . '</span></button>';
+        if ($fl) $b .= '<div class="filtros" aria-label="Filtrar"><button type="button" class="on" data-pf="">Todos <span>' . $n . '</span></button>' . $fl . '</div>';
+        $b .= '<div class="lista-cupones" id="promos">' . $cards . '</div>';
+        $b .= '<script>document.addEventListener("click",function(ev){var f=ev.target.closest("[data-pf]");if(!f)return;var k=f.getAttribute("data-pf");document.querySelectorAll("[data-pf]").forEach(function(x){x.classList.toggle("on",x===f);});document.querySelectorAll("#promos .cupon").forEach(function(c){c.hidden=!!k&&c.getAttribute("data-"+k)!=="1";});});</script>';
+    } else {
+        $b .= '<p>Ahora mismo no hay ' . e($T['varios']) . ' en plazo. Los revisamos a diario: vuelve pronto o mira los <a href="/ultimos-cupones">últimos códigos descuento</a>.</p>';
+    }
+    $b .= '<div class="caja" style="margin-top:22px"><h2>Antes de dar tus datos</h2><ul class="pasos"><li>Comprueba que estás en la web o en la cuenta oficial de la marca.</li>'
+        . '<li>Nadie serio te pide la tarjeta ni un pago de «gastos de envío» para darte un premio o una muestra.</li><li>Lee las bases: ahí están el plazo, la edad mínima y qué harán con tus datos.</li></ul></div>';
+    $faq = $tipo === 'sorteo' ? [
+        ['¿Hay que comprar algo para participar?', 'Depende del sorteo. Los que no lo exigen llevan la etiqueta «Sin compra».'],
+        ['¿Quién organiza estos sorteos?', 'Cada marca. ' . $CFG['sitio'] . ' solo informa de ellos: no recoge participaciones ni entrega premios.'],
+        ['¿Cómo sé si he ganado?', 'La marca avisa por el medio que indiquen sus bases. Desconfía de mensajes privados de cuentas que no sean la oficial.'],
+    ] : [
+        ['¿Las muestras son gratis de verdad?', 'Sí. Si una página te pide la tarjeta, no sigas.'],
+        ['¿Cuánto tardan en llegar?', 'Lo decide cada marca y suele indicarlo al pedirla. Lo normal es que sean semanas, no días.'],
+        ['¿Por qué ya no quedan?', 'Las marcas reparten un número limitado. Si se han agotado, a veces reponen a los pocos días.'],
+    ];
+    $b .= '<h2>Preguntas frecuentes</h2>' . faqHtml($faq);
+    $items = [];
+    foreach ($ps as $i => $p) $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => ($p['marca'] ? $p['marca'] . ': ' : '') . $p['titulo'], 'url' => u($T['ruta'] . '#promo-' . (int)$p['id'])];
+    $faqLd = [];
+    foreach ($faq as $f) $faqLd[] = ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]];
+    $ld = [ldBreadcrumbs($migas), ['@type' => 'CollectionPage', 'url' => u($T['ruta']), 'name' => $h1, 'inLanguage' => 'es-ES', 'isPartOf' => ['@id' => u('/#web')]], ['@type' => 'FAQPage', 'mainEntity' => $faqLd]];
+    if ($items) $ld[] = ['@type' => 'ItemList', 'numberOfItems' => $n, 'itemListElement' => $items];
+    render(['title' => ($tipo === 'sorteo' ? 'Sorteos gratis en España' : 'Muestras gratis a domicilio') . " | $MES_ANIO",
+            'desc' => ($n ? $n . ' ' . ($n == 1 ? $T['uno'] : $T['varios']) . ' en plazo en ' : ucfirst($T['varios']) . ' de ') . $MES_ANIO . ', con fechas, requisitos y enlace a la página oficial de cada marca.',
+            'canonical' => u($T['ruta']), 'robots' => $n ? 'index,follow,max-image-preview:large' : 'noindex,follow',
+            'rss' => [[$T['nombre'] . ' – ' . $CFG['sitio'], u('/rss' . $T['ruta'])]], 'ld' => $ld, 'body' => $b]);
+}
+function rssPromos($tipo) {
+    global $CFG;
+    $T = PROMOS_TXT[$tipo]; $it = [];
+    $ps = promosActivas($tipo);
+    usort($ps, function ($a, $b) { return [$b['fecha_alta'], $b['id']] <=> [$a['fecha_alta'], $a['id']]; });
+    foreach (array_slice($ps, 0, 50) as $p) {
+        $l = u($T['ruta'] . '#promo-' . (int)$p['id']);
+        $it[] = [($p['marca'] ? $p['marca'] . ': ' : '') . $p['titulo'], $l, 'promo-' . (int)$p['id'], $p['fecha_alta'],
+                 ($p['premio'] ? '<p>' . e($p['premio']) . '</p>' : '') . '<p>' . ($p['hasta'] ? 'Hasta el ' . fechaTxt($p['hasta']) : 'Sin fecha de fin') . '.</p><p><a href="' . e($l) . '">Ver ' . e($T['uno']) . '</a></p>', $T['nombre'], null];
+    }
+    salidaRss($T['nombre'] . ' – ' . $CFG['sitio'], u($T['ruta']), $T['nombre'] . ' en plazo, con enlace a la página oficial.', u('/rss' . $T['ruta']), $it);
+}

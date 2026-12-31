@@ -1,0 +1,39 @@
+{
+  "_ayuda": "promos: fichas de páginas oficiales. tipo: muestra o sorteo. Fechas en AAAAMMDD o null. compra: true si obliga a comprar. Borra una ficha y dejará de salir. listados: páginas oficiales donde cada enlace lleva el plazo en su texto.",
+  "chollometro": true,
+  "listados": [
+    { "marca": "El Corte Inglés", "url": "https://www.elcorteingles.es/sorteos-y-concursos/bases-legales/", "ambito": "España" }
+  ],
+  "promos": [
+    { "tipo": "muestra", "marca": "Dodot", "titulo": "4 pañales Dodot Sensitive gratis", "categoria": "Bebé",
+      "premio": "Una muestra de 4 pañales Dodot Sensitive, de talla 1 o talla 2, que llega a casa por correo.",
+      "como": "Crea una cuenta en la web de Dodot o entra con la tuya, verifica el móvil por SMS y pide la muestra con tu dirección.",
+      "requisitos": "Unidades limitadas. Si se agotan, prueba otro día.", "compra": false, "ambito": "España", "desde": null, "hasta": null,
+      "url": "https://www.dodot.es/ofertas/promocion-dodot-sensitive-muestra" },
+    { "tipo": "sorteo", "marca": "GAME", "titulo": "Sorteo de Navidad de GAME en Instagram y TikTok (hasta el 3 de enero)", "categoria": "Videojuegos",
+      "premio": "Un regalo para un ganador. GAME lo enseña en la publicación de cada sorteo.",
+      "como": "Sigue a GAME en Instagram o TikTok y comenta en la publicación del sorteo mencionando a otra cuenta.",
+      "requisitos": "Mayores de 18 años residentes en España.", "compra": false, "ambito": "España", "ganadores": 1, "desde": 20261229, "hasta": 20270103,
+      "url": "https://gameplusblog.es/bases-legales-sorteos-de-navidad-en-redes-sociales-game-stores-iberia-sl/" },
+    { "tipo": "sorteo", "marca": "GAME", "titulo": "Sorteo de Reyes de GAME en Instagram y TikTok (del 5 al 10 de enero)", "categoria": "Videojuegos",
+      "premio": "Un regalo para un ganador. GAME lo enseña en la publicación de cada sorteo.",
+      "como": "Sigue a GAME en Instagram o TikTok y comenta en la publicación del sorteo mencionando a otra cuenta.",
+      "requisitos": "Mayores de 18 años residentes en España.", "compra": false, "ambito": "España", "ganadores": 1, "desde": 20270105, "hasta": 20270110,
+      "url": "https://gameplusblog.es/bases-legales-sorteos-de-navidad-en-redes-sociales-game-stores-iberia-sl/" },
+    { "tipo": "sorteo", "marca": "GAME", "titulo": "Sorteo de enero de GAME en Instagram y TikTok (del 12 al 17 de enero)", "categoria": "Videojuegos",
+      "premio": "Un regalo para un ganador. GAME lo enseña en la publicación de cada sorteo.",
+      "como": "Sigue a GAME en Instagram o TikTok y comenta en la publicación del sorteo mencionando a otra cuenta.",
+      "requisitos": "Mayores de 18 años residentes en España.", "compra": false, "ambito": "España", "ganadores": 1, "desde": 20270112, "hasta": 20270117,
+      "url": "https://gameplusblog.es/bases-legales-sorteos-de-navidad-en-redes-sociales-game-stores-iberia-sl/" },
+    { "tipo": "sorteo", "marca": "WiFi Canarias", "titulo": "Freidora de aire Cecotec Cecofry de 5,5 litros", "categoria": "Hogar",
+      "premio": "Una freidora de aire Cecotec Cecofry Rain de 5,5 litros para un ganador.",
+      "como": "Sigue a @wificanarias en Instagram y responde a la pregunta de la ronda final en los comentarios.",
+      "requisitos": "Mayores de 18 años que vivan en Tenerife. No hace falta ser cliente.", "compra": false, "ambito": "Tenerife", "ganadores": 1, "desde": 20261231, "hasta": 20270105,
+      "url": "https://www.wificanarias.com/sorteo-reyes-tenerife/" },
+    { "tipo": "sorteo", "marca": "Orujo de Galicia", "titulo": "2 lotes de polo y botella de aguardiente o licor gallego", "categoria": "Alimentación y bebidas",
+      "premio": "Un polo y una botella a elegir para cada uno de los 2 ganadores.",
+      "como": "Sigue la cuenta del Consejo Regulador, dale a me gusta, comparte la publicación en stories y comenta en qué ciudad se hizo cada foto.",
+      "requisitos": "Mayores de 18 años residentes en España.", "compra": false, "ambito": "España", "ganadores": 2, "desde": 20261219, "hasta": 20270105,
+      "url": "https://orujodegalicia.org/sorteo-de-navidad-2026/" }
+  ]
+}
