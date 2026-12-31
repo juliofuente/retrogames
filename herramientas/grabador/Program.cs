@@ -630,7 +630,7 @@ class Options
                 case "--pregunta": o.Ask = v(); break;
                 case "--final": o.End = v(); break;
                 case "--siguenos": o.Follow = v(); break;
-                case "--solo": foreach (var x in v().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) o.Only.Add(x); break;
+                case "--solo": foreach (var x in v().Split(new[] { ',', ';', ':' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) o.Only.Add(x); break;   // en los .bat, separados por «:»
                 case "--max": o.Max = int.Parse(v()); break;
                 case "--rehacer": o.Redo = true; break;
                 case "--paralelo": o.Parallel = int.Parse(v()); break;

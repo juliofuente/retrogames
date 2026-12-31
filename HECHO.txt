@@ -1,6 +1,16 @@
 ARCADE PERDIDO + ARCADE PRO — LO QUE ESTÁ HECHO
 ================================================
-Fecha: 04-11-2026 · Versión de la PWA (games.js → ARCADE_VERSION): 2.37.0
+Fecha: 31-12-2026 · Versión de la PWA (games.js → ARCADE_VERSION): 2.39.0
+· Maquinitas LCD (v2.39, categoría «lcd» dentro de Arcade, /categoria/maquinitas-lcd): motor común pwa/lcd.js
+  (Arcade.lcd; «// @lcd» en la segunda línea del src) con todo a saltos, pitidos y segmentos fantasma. Dos vistas que se
+  cambian con el interruptor LCD ⇄ HD de la propia maquinita (se recuerda; tecla V): la clásica (cristal verdoso, siluetas,
+  marcador de 7 segmentos, MISS, GAME A/B, botones rojos) y la moderna (consola con mandos azul y rojo a los lados y
+  gráficos a color). En los vídeos (?rec=1) cambia de vista cada 7 s con un giro. Juegos: Incendio (Fire), Paracaídas
+  (Parachute), Alcantarillas (Manhole, 4 botones), El pulpo (Octopus), Casco (Helmet), Aceite (Oil Panic), Invasores LCD y
+  Carreras de ladrillos (Brick Game). Las salidas se reparten para que siempre dé tiempo a llegar; la demo juega sola.
+  Vídeos: herramientas/grabador/23_demos_maquinitas.bat (vertical y horizontal; --solo admite ids separados por «:»).
+· Web (v2.38): categorías y subcategorías (categories.parent), menú sin scroll horizontal, configuración por dominio en la
+  tabla domain_config (/cms → 🎨 Dominio) y la misma web para varios dominios o carpetas (LEEME_DOMINIOS.txt).
 · Juegos orientales (colección «orientales», web orientales.juegosboom.com, /coleccion/juegos-orientales): 38 puzles de
   lógica con motor común pwa/rejilla.js (Arcade.rejilla: números, casillas, caminos, bordes, rectángulos, puentes y fichas
   que se mueven), estética japonesa (papel washi, olas seigaiha, pétalos, sello rojo con kanji, música pentatónica in-sen),
