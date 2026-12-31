@@ -1,24 +1,19 @@
-# SOLO LECTURA de la carpeta cuponesdescuento. El repo es publico: el resultado sale cifrado y el registro no muestra nada.
+# Sube la cache de cuponesdescuento por FTP con copia previa y restauracion si algo falla.
+# Solo actua si el index.php del servidor es exactamente el esperado. El registro es publico: solo rutas y tiempos.
 name: cuponesdescuento
 on:
   push:
     branches: [cuponesdescuento]
 permissions:
-  contents: write
+  contents: read
 concurrency: cuponesdescuento
 jobs:
-  leer:
+  subir:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - env:
           U: ${{ secrets.FTPUSER }}
           P: ${{ secrets.FTPPASS }}
-        run: python3 leer.py
-      - run: |
-          tar czf t.tgz out
-          openssl cms -encrypt -binary -aes256 -outform DER -in t.tgz -out salida.bin pub.pem
-      - run: |
-          git config user.name bot; git config user.email bot@users.noreply.github.com
-          git add salida.bin; git commit -qm "resultado cifrado"; git push -q origin HEAD:cuponesdescuento
+        run: python3 -u subir.py

@@ -1,0 +1,122 @@
+
+// ---------------------------------------------------------------------
+// CACHÉ DE PÁGINAS (dic 2026). Este index.php solo tiene la configuración, la redirección al principal y la caché;
+// las páginas están en web.php y solo se carga si hace falta generar algo. Para vaciar la caché: borra la carpeta cache_html.
+// ---------------------------------------------------------------------
+const CUPO_DIR       = __DIR__ . '/cache_html';
+const CUPO_TTL       = 1800;     // visitas normales: página de como mucho 30 min
+const CUPO_TTL_ROBOT = 21600;    // rastreadores: hasta 6 h (y nunca de otro día)
+
+// Escaneos y ficheros que no existen: 404 mínimo, sin abrir bases de datos
+(function () {
+    $p = strtolower(rawurldecode((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)));
+    if (preg_match('#^/(codigos-descuento|ir|rss)/#', $p)) return;   // ahí un punto puede ser el dominio de una tienda
+    if (preg_match('#\.(php\d?|phtml|aspx?|jsp|cgi|env|sql|bak|old|zip|gz|tgz|rar|7z|ya?ml|js|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4)$#', $p)
+        || preg_match('#^/(wp-(admin|includes|content|login|json)|\.git|\.env|\.aws|\.ssh|vendor/|phpmyadmin|xmlrpc)#', $p)) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=UTF-8');
+        header('Cache-Control: public, max-age=3600');
+        echo 'No encontrado';
+        exit;
+    }
+})();
+
+function cupoDir() {
+    static $ok = null;
+    if ($ok === null) {
+        if (!is_dir(CUPO_DIR)) @mkdir(CUPO_DIR, 0755);
+        if (is_dir(CUPO_DIR) && !is_file(CUPO_DIR . '/.htaccess')) @file_put_contents(CUPO_DIR . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
+        $ok = is_file(CUPO_DIR . '/.htaccess') && is_writable(CUPO_DIR);
+    }
+    return $ok;
+}
+function cupoEscribir($f, $datos) {
+    $tmp = $f . '.' . getmypid() . mt_rand() . '.tmp';
+    if (@file_put_contents($tmp, $datos) === strlen($datos)) return @rename($tmp, $f);
+    @unlink($tmp);
+    return false;
+}
+// Variante de la página: dominio y modo app (la cookie singleapp cambia el HTML)
+function cupoFichero($que) {
+    global $CFG, $HOST_REAL;
+    $v = $_COOKIE['singleapp'] ?? '';
+    $app = $v === 'cerca' ? 'cerca' : (in_array($v, ['1', 'cc'], true) ? 'cc' : '');
+    return CUPO_DIR . '/' . md5(date('Ymd') . '|' . $CFG['host'] . '|' . ($CFG['es_secundario'] ? 1 : 0) . '|' . $app . '|' . $que) . '.pag';
+}
+// Formato: una línea JSON [código, cabeceras, etag] + HTML comprimido
+function cupoServir($f) {
+    $d = @file_get_contents($f);
+    $n = $d ? strpos($d, "\n") : false;
+    $m = $n ? json_decode(substr($d, 0, $n), true) : null;
+    if (!is_array($m) || count($m) !== 3) return false;
+    $gz = substr($d, $n + 1);
+    $aceptaGz = stripos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false;
+    $html = $aceptaGz ? $gz : @gzdecode($gz);
+    if ($html === false || $html === '') return false;
+    @ini_set('zlib.output_compression', '0');
+    http_response_code($m[0]);
+    foreach ($m[1] as $h) header($h, false);
+    header('Vary: Accept-Encoding', false);
+    header('X-Cache-Web: HIT');
+    if ($m[0] === 200) {
+        header('ETag: W/"' . $m[2] . '"');
+        if (strpos($_SERVER['HTTP_IF_NONE_MATCH'] ?? '', $m[2]) !== false) { http_response_code(304); return true; }
+    }
+    if ($aceptaGz) header('Content-Encoding: gzip');
+    echo $html;
+    return true;
+}
+// Guarda lo que se genere a partir de aquí (solo páginas completas, sin cookies ni redirecciones)
+function cupoCapturar($f, $codigo, $lock = null) {
+    ob_start(function ($html, $fase) use ($f, $codigo, $lock) {
+        static $entero = true;
+        if (!($fase & PHP_OUTPUT_HANDLER_FINAL) || !($fase & PHP_OUTPUT_HANDLER_START)) $entero = false;
+        if ($entero && http_response_code() === $codigo && preg_match('#(</html>|</rss>|</urlset>|\})\s*$#', substr($html, -40))) {
+            $cab = [];
+            foreach (headers_list() as $h) {
+                if (preg_match('/^(Set-Cookie|Location):/i', $h)) { $cab = null; break; }
+                if (preg_match('/^(Content-Type|Cache-Control|Vary|Pragma|X-Robots-Tag):/i', $h)) $cab[] = $h;
+            }
+            $gz = $cab ? gzencode($html, 6) : false;
+            if ($gz) cupoEscribir($f, json_encode([$codigo, $cab, md5($html)]) . "\n" . $gz);
+        }
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+        return false;   // se envía tal cual
+    });
+}
+// Recuerda un rato el resultado de una consulta que se repite en todas las páginas
+function cupoMemo($clave, $fn, $ttl = 1800) {
+    if (!cupoDir()) return $fn();
+    $f = CUPO_DIR . '/memo-' . md5(date('Ymd') . $clave) . '.dat';
+    if (is_file($f) && time() - filemtime($f) < $ttl) {
+        $d = @unserialize((string)@file_get_contents($f), ['allowed_classes' => false]);
+        if (is_array($d) && array_key_exists('v', $d)) return $d['v'];
+    }
+    $v = $fn();
+    if ($v) cupoEscribir($f, serialize(['v' => $v]));   // un resultado vacío (base de datos ocupada) no se guarda
+    return $v;
+}
+function cupoServible() { return in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true) && !isset($_GET['q']) && !isset($_GET['singleapp']) && function_exists('gzencode') && cupoDir(); }
+
+(function () {
+    $ruta = trim(rawurldecode((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)), '/');
+    if (!cupoServible() || in_array(explode('/', $ruta)[0], ['buscar', 'ir', 'ir-beruby', 'api'], true)) return;
+    if (isset($_GET['utm_campaign']) && $ruta === 'ofertas-amazon') return;   // enlaces de Facebook: registro y salto a Amazon
+    $f = cupoFichero($ruta);
+    $edad = is_file($f) ? time() - filemtime($f) : null;
+    $ttl = esRobot($_SERVER['HTTP_USER_AGENT'] ?? '') ? CUPO_TTL_ROBOT : CUPO_TTL;
+    if ($edad !== null && $edad < $ttl && cupoServir($f)) exit;
+    // Caducada: una sola visita la regenera; mientras, las demás reciben la que hay
+    $lock = null;
+    if ($edad !== null) {
+        $lock = @fopen(CUPO_DIR . '/lock-' . (crc32($f) % 64), 'c');
+        if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); $lock = null; if (cupoServir($f)) exit; }
+    }
+    if (mt_rand(1, 500) === 1) {   // limpieza de páginas de días anteriores
+        foreach (glob(CUPO_DIR . '/*.{pag,dat,tmp}', GLOB_BRACE) ?: [] as $x) if (time() - @filemtime($x) > 86400) @unlink($x);
+    }
+    cupoCapturar($f, 200, $lock);
+})();
+
+const CUPO_FRENTE = 1;
+require __DIR__ . '/web.php';
