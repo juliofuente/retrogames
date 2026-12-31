@@ -1,47 +1,58 @@
-# Comprueba si el usuario FTP de juegosboom.com llega a la carpeta juegosdescargar.es. Solo lee.
-# El registro es público: no se escriben rutas ni nombres del servidor, solo sí o no.
+# Sube web/ a la carpeta juegosdescargar.es del servidor por FTP. Se lanza al cambiar algo en la rama juegosdescargar.
+# Nunca toca config.local.php (claves) ni la base de datos. Guarda copia del index.php anterior en datos-switch/,
+# que no se puede abrir desde la web. El registro es público: no muestra datos de acceso.
 name: ftp-juegosdescargar
 on:
   push:
     branches: [juegosdescargar]
 permissions:
   contents: read
+concurrency: ftp-juegosdescargar
 jobs:
-  comprobar:
+  subir:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - env:
           U: ${{ secrets.FTPUSER }}
           P: ${{ secrets.FTPPASS }}
         shell: python
         run: |
-          import ftplib, os, time
-          for i in range(3):
-              try:
-                  f = ftplib.FTP_TLS('ftp.juegosboom.com', timeout=40)
-                  f.login(os.environ['U'], os.environ['P']); f.prot_p(); break
-              except Exception as e:
-                  t = str(e).replace(os.environ['U'], 'USUARIO').lower(); print('intento', i + 1, str(e)[:3], [k for k in ('authentication', 'incorrect', 'directory', 'home', 'denied', 'too many', 'disabled', 'quota') if k in t], 'arroba en usuario:', '@' in os.environ['U'], 'espacios sobrantes:', any(v != v.strip() for v in (os.environ['U'], os.environ['P'])), 'dominio juegosboom:', os.environ['U'].strip().endswith('juegosboom.com'))
-                  if i == 0: raise SystemExit('sin conexion')
-                  time.sleep(30)
-          ini = f.pwd()
-          print('la raiz del usuario es /:', ini == '/')
-          for n, r in enumerate(['juegosdescargar.es', '../juegosdescargar.es', '/juegosdescargar.es', '/home/correote/juegosdescargar.es']):
-              try:
-                  f.cwd(ini); f.cwd(r)
-              except ftplib.all_errors as e:
-                  print('ruta', n, 'NO', str(e)[:3]); continue
-              def tam(x):
-                  try: f.voidcmd('TYPE I'); return f.size(x)
-                  except ftplib.all_errors: return None
-              print('ruta', n, 'SI index.php:', tam('index.php'), 'config.local.php:', tam('config.local.php') is not None, 'htaccess:', tam('.htaccess'))
-          for r in ['microblog', '/microblog', '/home/correote/microblog', '.']:
-              try:
-                  f.cwd(ini); f.cwd(r); f.voidcmd('TYPE I')
-                  def hay(x):
-                      try: f.size(x); return True
-                      except ftplib.all_errors: return False
-                  print('carpeta de juegosboom', r, 'SI, con cms.php:', hay('cms.php'), 'estado de subida:', hay('.ftp-deploy-sync-state-v2.json'))
-              except ftplib.all_errors as e: print('carpeta de juegosboom', r, 'NO', str(e)[:3])
-          f.quit()
+          import os, subprocess, sys, hashlib
+          esc = lambda s: s.replace('\\', '\\\\').replace('"', '\\"')
+          clave = f'user = "{esc(os.environ["U"])}:{esc(os.environ["P"])}"\n'
+          base = 'ftp://ftp.juegosboom.com/juegosdescargar.es/'
+          def curl(*a):
+              # -k: el certificado del hosting es de otro nombre, igual que en la subida de juegosboom
+              return subprocess.run(['curl', '-sS', '-k', '--ssl-reqd', '--connect-timeout', '40', '--retry', '3', '-K', '-', *a], input=clave.encode(), capture_output=True)
+          def bajar(n):
+              r = curl(base + n)
+              return r.stdout if r.returncode == 0 else None
+          def subir(datos, n):
+              open('/tmp/x', 'wb').write(datos)
+              r = curl('-T', '/tmp/x', base + n)
+              if r.returncode: sys.exit(f'No se pudo subir {n} (curl {r.returncode})')
+              if bajar(n) != datos: sys.exit(f'{n} no ha quedado igual en el servidor')
+          viejo = bajar('index.php')
+          if viejo is None: sys.exit('No se puede leer el index.php actual; no se cambia nada')
+          if b'Nintendo Switch' not in viejo: sys.exit('El index.php actual no es el de esta web; no se cambia nada')
+          leer = lambda n: open('web/' + n, 'rb').read()
+          if viejo != leer('index.php'):
+              subir(viejo, 'datos-switch/index-anterior.txt')
+              print('copia del index.php anterior guardada')
+          for n in ('fuente.woff2', 'LICENCIA-fuente.txt'):
+              if bajar(n) != leer(n): subir(leer(n), n); print('subido', n)
+              else: print('sin cambios', n)
+          ht = bajar('.htaccess') or b''
+          nuevo = leer('.htaccess')
+          propias = {l.strip() for l in nuevo.splitlines()}
+          ajenas = [l for l in ht.splitlines() if l.strip() and l.strip() not in propias]
+          if ht == nuevo: print('sin cambios .htaccess')
+          elif ajenas: print('.htaccess NO se toca: tiene', len(ajenas), 'lineas que no son de esta web')
+          else: subir(nuevo, '.htaccess'); print('subido .htaccess')
+          if viejo != leer('index.php'):
+              subir(leer('index.php'), 'index.php')
+              print('subido index.php')
+          else: print('sin cambios index.php')
+          print('HECHO')
