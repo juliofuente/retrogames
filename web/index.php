@@ -1328,7 +1328,7 @@ function secciones(): array
         '/demos' => [['demo' => '1', 'orden' => 'top'], 'Juegos de Switch con demo gratis', 'Juegos de Nintendo Switch y Switch 2 que puedes probar gratis antes de comprar, estén o no rebajados. Primero los que tienen mejor nota y más rebaja.', 'Con demo'],
     ]);
     $x = [
-        '/mejores-ofertas' => [['orden' => 'top'], "Las mejores ofertas de $c", "Juegos de $am rebajados en $en, ordenados por nota y rebaja a la vez: primero los más valorados con más descuento.", 'Mejores ofertas'],
+        '/mejores-ofertas' => [['orden' => 'top'], "Las mejores ofertas de $c", "Juegos rebajados en $en, ordenados por nota y rebaja a la vez: primero los más valorados con más descuento.", 'Mejores ofertas'],
         '/ofertas-recientes' => [['desde' => '15', 'orden' => 'inicio'], "Últimas promociones de $c", $ps ? "Ofertas $de vistas por primera vez en los últimos 15 días, con las más recientes primero." : 'Ofertas de la eShop que han empezado en los últimos 15 días, con las más recientes primero.', 'Últimas promos'],
         '/mejor-valorados' => [['nota' => plat() === 'steam' ? '90' : '80', 'orden' => 'nota'], "Los mejores juegos de $c en oferta", plat() === 'steam' ? 'Juegos rebajados con un 90% o más de reseñas positivas, ordenados de mejor a peor.' : 'Juegos rebajados con una nota de 80 sobre 100 o más, ordenados de mejor a peor.', 'Mejor valorados'],
         '/acaban-pronto' => [['dias' => '3', 'orden' => 'fin'], "Ofertas de $c que acaban pronto", "Descuentos $de a los que les quedan menos de tres días.", 'Acaban pronto'],
@@ -1346,7 +1346,7 @@ function secciones(): array
     } else foreach ([2, 4, 8] as $n)
         $x["/jugadores/$n"] = [['jugadores' => "$n"], "Juegos de $c en oferta para $n jugadores", "Juegos rebajados que admiten $n jugadores o más. El máximo puede incluir partidas en línea.", "$n o más"];
     foreach (generos() as $k => $g)
-        $x["/genero/$k"] = [['genero' => $g], "Juegos de $c en oferta: $g", "Juegos de $am del género $g rebajados en $en.", $g];
+        $x["/genero/$k"] = [['genero' => $g], "Juegos de $c en oferta: $g", "Juegos del género $g rebajados en $en.", $g];
     foreach (editores() as $k => $e)
         $x["/editora/$k"] = [['editor' => $e], "Ofertas de $e en " . pl('largo'), "Juegos de $e para " . ($ps ? $am : 'Switch y Switch 2') . " rebajados en $en.", $e];
     foreach ($x as $k => $v) $s[pl('pre') . $k] = $v;
