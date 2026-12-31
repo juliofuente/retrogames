@@ -41,7 +41,7 @@ function cupoFichero($que) {
     global $CFG, $HOST_REAL;
     $v = $_COOKIE['singleapp'] ?? '';
     $app = $v === 'cerca' ? 'cerca' : (in_array($v, ['1', 'cc'], true) ? 'cc' : '');
-    return CUPO_DIR . '/' . md5(date('Ymd') . '|' . $CFG['host'] . '|' . ($CFG['es_secundario'] ? 1 : 0) . '|' . $app . '|' . $que) . '.pag';
+    return CUPO_DIR . '/' . md5($CFG['host'] . '|' . ($CFG['es_secundario'] ? 1 : 0) . '|' . $app . '|' . $que) . '.pag';
 }
 // Formato: una línea JSON [código, cabeceras, etag] + HTML comprimido
 function cupoServir($f) {
@@ -71,6 +71,13 @@ function cupoCapturar($f, $codigo, $lock = null) {
     ob_start(function ($html, $fase) use ($f, $codigo, $lock) {
         static $entero = true;
         if (!($fase & PHP_OUTPUT_HANDLER_FINAL) || !($fase & PHP_OUTPUT_HANDLER_START)) $entero = false;
+        if (!empty($GLOBALS['CUPO_INCOMPLETA'])) {
+            $entero = false;
+            if (!headers_sent()) {
+                header('Cache-Control: no-store');
+                if (http_response_code() === 404) { http_response_code(503); header('Retry-After: 120'); }   // no decir a Google que una página no existe por un bloqueo
+            }
+        }
         if ($entero && http_response_code() === $codigo && preg_match('#(</html>|</rss>|</urlset>|\})\s*$#', substr($html, -40))) {
             $cab = [];
             foreach (headers_list() as $h) {
@@ -84,17 +91,41 @@ function cupoCapturar($f, $codigo, $lock = null) {
         return false;   // se envía tal cual
     });
 }
+// Base de datos bloqueada por un scraper: no se insiste (cada intento son segundos). Se sirve la última copia buena de la página
+// y, si no hay, la página sale sin esa parte y no se guarda.
+function cupoFallo($db, $cual) {
+    if (!in_array($db->lastErrorCode(), [5, 6], true)) return;
+    $GLOBALS['CUPO_BLOQ'][$cual] = true;
+    if (empty($GLOBALS['CUPO_MEMO'])) cupoReserva();
+}
+function cupoReserva() {
+    $GLOBALS['CUPO_INCOMPLETA'] = true;
+    if (headers_sent()) return;
+    $f = $GLOBALS['CUPO_VIEJA'] ?? null;
+    if ($f && is_file($f)) {
+        while (ob_get_level()) ob_end_clean();
+        header_remove();
+        if (cupoServir($f)) exit;
+    }
+    header('Cache-Control: no-store');
+}
+function cupoBloqueada($cual) {
+    if (empty($GLOBALS['CUPO_BLOQ'][$cual])) return false;
+    if (empty($GLOBALS['CUPO_MEMO'])) cupoReserva();
+    return true;
+}
 // Recuerda un rato el resultado de una consulta que se repite en todas las páginas
 function cupoMemo($clave, $fn, $ttl = 1800) {
     if (!cupoDir()) return $fn();
-    $f = CUPO_DIR . '/memo-' . md5(date('Ymd') . $clave) . '.dat';
-    if (is_file($f) && time() - filemtime($f) < $ttl) {
-        $d = @unserialize((string)@file_get_contents($f), ['allowed_classes' => false]);
-        if (is_array($d) && array_key_exists('v', $d)) return $d['v'];
-    }
+    $f = CUPO_DIR . '/memo-' . md5($clave) . '.dat';
+    $d = is_file($f) ? @unserialize((string)@file_get_contents($f), ['allowed_classes' => false]) : null;
+    $hay = is_array($d) && array_key_exists('v', $d);
+    if ($hay && time() - filemtime($f) < $ttl) return $d['v'];
+    $GLOBALS['CUPO_MEMO'] = $hay;                  // si falla, aquí hay un valor anterior que sirve
     $v = $fn();
+    $GLOBALS['CUPO_MEMO'] = false;
     if ($v) cupoEscribir($f, serialize(['v' => $v]));   // un resultado vacío (base de datos ocupada) no se guarda
-    return $v;
+    return $v ?: ($hay ? $d['v'] : $v);
 }
 function cupoServible() { return in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true) && !isset($_GET['q']) && !isset($_GET['singleapp']) && function_exists('gzencode') && cupoDir(); }
 
@@ -104,6 +135,10 @@ function cupoServible() { return in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', [
     if (isset($_GET['utm_campaign']) && $ruta === 'ofertas-amazon') return;   // enlaces de Facebook: registro y salto a Amazon
     $f = cupoFichero($ruta);
     $edad = is_file($f) ? time() - filemtime($f) : null;
+    if ($edad !== null) {
+        $GLOBALS['CUPO_VIEJA'] = $f;   // sirve de reserva si la base de datos está bloqueada
+        if (date('Ymd', filemtime($f)) !== date('Ymd')) $edad = max($edad, CUPO_TTL_ROBOT);   // de otro día: hay que rehacerla
+    }
     $ttl = esRobot($_SERVER['HTTP_USER_AGENT'] ?? '') ? CUPO_TTL_ROBOT : CUPO_TTL;
     if ($edad !== null && $edad < $ttl && cupoServir($f)) exit;
     // Caducada: una sola visita la regenera; mientras, las demás reciben la que hay
@@ -113,7 +148,7 @@ function cupoServible() { return in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', [
         if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); $lock = null; if (cupoServir($f)) exit; }
     }
     if (mt_rand(1, 500) === 1) {   // limpieza de páginas de días anteriores
-        foreach (glob(CUPO_DIR . '/*.{pag,dat,tmp}', GLOB_BRACE) ?: [] as $x) if (time() - @filemtime($x) > 86400) @unlink($x);
+        foreach (glob(CUPO_DIR . '/*.{pag,dat,tmp}', GLOB_BRACE) ?: [] as $x) if (time() - @filemtime($x) > 3 * 86400) @unlink($x);
     }
     cupoCapturar($f, 200, $lock);
 })();

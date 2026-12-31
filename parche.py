@@ -48,6 +48,18 @@ b = b[:ini] + """    // (se casa en PHP: la primera oferta cuya marca es igual o
     }
 """ + b[fin:]
 
+# bases de datos bloqueadas: esperar menos y no repetir
+for fn, cual, var in (('q', 'cupones', '$db'), ('qc', 'chollos', '$db'), ('qcc', 'centros', '$db')):
+    cab = "function " + fn + "($sql, $params = []) {\n"
+    if b.count(cab) != 1: sys.exit('No cuadra ' + fn)
+    i = b.index(cab); j = b.index("\n}\n", i); t = b[i:j]
+    t = uno(t, cab, cab + "    if (cupoBloqueada('" + cual + "')) return [];\n")
+    t = uno(t, "    if (!$st) return [];\n", "    if (!$st) { cupoFallo($db, '" + cual + "'); return []; }\n")
+    t = uno(t, "    $r = $st->execute();\n", "    $r = @$st->execute();\n    if (!$r) cupoFallo($db, '" + cual + "');\n")
+    b = b[:i] + t + b[j:]
+if b.count('busyTimeout(3000)') != 3: sys.exit('No cuadra busyTimeout')
+b = b.replace('busyTimeout(3000)', 'busyTimeout(1000)')
+
 b = "<?php\n// Páginas de la web. Se carga desde index.php (ahí están la configuración y la caché).\nif (!defined('CUPO_FRENTE')) { http_response_code(404); exit; }\n" + b
 nl = '\r\n' if crlf else '\n'
 for n, t in (('index.php', a + f), ('web.php', b)):
