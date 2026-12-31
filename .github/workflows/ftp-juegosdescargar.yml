@@ -22,8 +22,8 @@ jobs:
                   f = ftplib.FTP_TLS('ftp.juegosboom.com', timeout=40)
                   f.login(os.environ['U'], os.environ['P']); f.prot_p(); break
               except Exception as e:
-                  print('intento', i + 1, type(e).__name__)
-                  if i == 2: raise SystemExit('sin conexion')
+                  t = str(e).replace(os.environ['U'], 'USUARIO').lower(); print('intento', i + 1, str(e)[:3], [k for k in ('authentication', 'incorrect', 'directory', 'home', 'denied', 'too many', 'disabled', 'quota') if k in t], 'arroba en usuario:', '@' in os.environ['U'], 'espacios sobrantes:', any(v != v.strip() for v in (os.environ['U'], os.environ['P'])), 'dominio juegosboom:', os.environ['U'].strip().endswith('juegosboom.com'))
+                  if i == 0: raise SystemExit('sin conexion')
                   time.sleep(30)
           ini = f.pwd()
           print('la raiz del usuario es /:', ini == '/')
