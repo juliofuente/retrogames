@@ -88,11 +88,14 @@ function db(): PDO
     return $db;
 }
 
+/** Géneros que la PlayStation Store e IGDB llaman de distinta forma */
+const IGUALES = ['Deporte' => 'Deportes', 'Puzzle' => 'Puzle', 'Puzles' => 'Puzle', 'Shooter' => 'Juegos de disparos', 'Simulador' => 'Simulación'];
+
 /** Añade a una BD anterior lo que le falte, sin perder datos */
 function actualizarBd(PDO $db): void
 {
     $v = (int) $db->query('PRAGMA user_version')->fetchColumn();
-    if ($v >= 4) return;
+    if ($v >= 5) return;
     $col = function (string $c) use ($db) {
         try {
             $db->exec("ALTER TABLE juegos ADD COLUMN $c");
@@ -119,7 +122,12 @@ function actualizarBd(PDO $db): void
     // Versión 4: PlayStation. ref = identificador del producto en su tienda
     $col('ref TEXT');
     $col('detalle_ts INTEGER DEFAULT 0');
-    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS i_ref ON juegos(ref); CREATE INDEX IF NOT EXISTS i_igdb ON juegos(igdb_id); PRAGMA user_version=4;');
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS i_ref ON juegos(ref); CREATE INDEX IF NOT EXISTS i_igdb ON juegos(igdb_id); PRAGMA user_version=5;');
+    if ($v === 4) {
+        // Versión 5: géneros sin repetir y fichas de PlayStation que se quedaron sin edad
+        $db->exec("UPDATE juegos SET detalle_ts=0 WHERE ref IS NOT NULL AND edad IS NULL");
+        foreach (IGUALES as $de => $a) $db->exec("UPDATE juegos SET generos=trim(replace('|'||generos||'|', '|$de|', '|$a|'), '|') WHERE ref IS NOT NULL AND instr('|'||generos||'|', '|$de|')");
+    }
 }
 
 function meta(string $k, $v = null)
@@ -363,7 +371,7 @@ function elegirTrailer(array $videos): ?string
 /** Géneros de IGDB en español, para los juegos cuya tienda no los diga */
 function generosIgdb(array $l): string
 {
-    $t = ['Adventure' => 'Aventura', 'Role-playing (RPG)' => 'Juegos de rol', 'Shooter' => 'Shooter', 'Fighting' => 'Lucha', 'Racing' => 'Conducción/Carreras', 'Sport' => 'Deportes',
+    $t = ['Adventure' => 'Aventura', 'Role-playing (RPG)' => 'Juegos de rol', 'Shooter' => 'Juegos de disparos', 'Fighting' => 'Lucha', 'Racing' => 'Conducción/Carreras', 'Sport' => 'Deportes',
         'Puzzle' => 'Puzle', 'Strategy' => 'Estrategia', 'Simulator' => 'Simulación', 'Platform' => 'Acción', "Hack and slash/Beat 'em up" => 'Acción', 'Arcade' => 'Arcade', 'Music' => 'Música/ritmo'];
     return implode('|', array_unique(array_filter(array_map(fn($g) => $t[$g['name'] ?? ''] ?? '', $l))));
 }
@@ -623,7 +631,13 @@ function leerFichaPs(string $html): array
     $f = ['editor' => $tras('Editor'), 'generos' => '', 'idiomas' => '', 'lanzamiento' => null, 'edad' => null, 'jugadores' => null, 'fin' => null, 'resumen' => ''];
     $f['generos'] = implode('|', array_filter(array_map('trim', explode(',', $tras('Géneros'))), fn($g) => $g !== '' && !in_array($g, ['Únicos', 'Único'], true)));
     if (preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})~', $tras('Lanzamiento'), $m)) $f['lanzamiento'] = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
-    if (preg_match('/PEGI\s*(18|16|12|7|3)\b/', $t, $m)) $f['edad'] = (int) $m[1];
+    $f['generos'] = implode('|', array_unique(array_map(fn($g) => IGUALES[$g] ?? $g, explode('|', $f['generos']))));
+    // La edad va en una imagen: se busca en el texto, luego en los atributos y al final en los datos de la página
+    $sin = preg_replace('~<(script|style)\b.*?</\1>~is', ' ', $html);
+    foreach ([$t, $sin, $html] as $x) if (preg_match('/PEGI(?:\s|&nbsp;|&#160;|\x{A0}|[_\/-])*(18|16|12|7|3)(?!\d)/iu', $x, $m)) {
+        $f['edad'] = (int) $m[1];
+        break;
+    }
     if (preg_match('~oferta finaliza el (\d{1,2})/(\d{1,2})/(\d{4}),? (\d{1,2}):(\d\d) ?([AP]M)? ?UTC~iu', $t, $m)) {
         $h = (int) $m[4] % ($m[6] ? 12 : 24) + (strtoupper($m[6]) === 'PM' ? 12 : 0);
         $f['fin'] = sprintf('%04d-%02d-%02dT%02d:%02d:59Z', $m[3], $m[2], $m[1], $h, $m[5]);
