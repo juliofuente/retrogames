@@ -890,8 +890,19 @@
     let focusEl = null;
     function show(html, kind) {
       ov.innerHTML = '<div class="card ' + (kind || '') + '">' + html + '</div>'; ov.classList.add('on');
+      fitCard();
       if (TV) { focusEl = null; const f = ov.querySelector('.pri') || focusables()[0]; setFocus(f); }
     }
+    /* que la tarjeta (menú, ayuda, fin de nivel) quepa entera en la pantalla: si es más alta que la ventana, se encoge
+       (hasta un 62 %; más pequeña ya no se lee y entonces se desplaza). Así no sale cortada por arriba ni por abajo,
+       también con barras de otras webs encima (avisos de Google, banners). */
+    function fitCard() {
+      const c = ov.querySelector('.card'); if (!c) return;
+      c.style.zoom = ''; const cs = getComputedStyle(ov), avail = ov.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, h = c.offsetHeight;
+      if (h > avail && avail > 120) c.style.zoom = String(Math.max(0.62, avail / h));
+    }
+    addEventListener('resize', () => { if (ov.classList.contains('on')) fitCard(); });
+    ov.addEventListener('click', () => setTimeout(() => { if (ov.classList.contains('on')) fitCard(); }, 40));   // al abrir «Cómo se juega» o cambiar de modo
     function hide() { ov.classList.remove('on'); focusEl = null; }
     const toggles = () => `<button class="b sm" data-act="mute">${A.muted ? '🔇' : '🔊'} ${T('Sonido', 'Sound')}</button><button class="b sm" data-act="music">${A.musicOn ? '🎵' : '🚫'} ${T('Música', 'Music')}</button>${PIXOK ? `<button class="b sm" data-act="pixel">${A.pixel ? T('👾 Píxel', '👾 Pixel') : T('😀 Emojis', '😀 Emoji')}</button>` : ''}`;
     // botón 📱/📺: en 'seleccionable', y también cuando el modo TV viene forzado por la URL en un aparato que no es una tele

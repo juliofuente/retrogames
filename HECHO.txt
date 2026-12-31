@@ -7,7 +7,11 @@ Fecha: 31-12-2026 · Versión de la PWA (games.js → ARCADE_VERSION): 2.39.0
   marcador de 7 segmentos, MISS, GAME A/B, botones rojos) y la moderna (consola con mandos azul y rojo a los lados y
   gráficos a color). En los vídeos (?rec=1) cambia de vista cada 7 s con un giro. Juegos: Incendio (Fire), Paracaídas
   (Parachute), Alcantarillas (Manhole, 4 botones), El pulpo (Octopus), Casco (Helmet), Aceite (Oil Panic), Invasores LCD y
-  Carreras de ladrillos (Brick Game). Las salidas se reparten para que siempre dé tiempo a llegar; la demo juega sola.
+  Carreras de ladrillos (Brick Game); y después Huevos (Egg / Nu, Pogodi!), Malabares (Ball), Cocinero (Chef), Puente de
+  tortugas (Turtle Bridge), Banderas (Flagman, de memoria), Topos (Vermin), Fábrica de cajas (Mario Bros.) y Ladrillos LCD
+  (los ladrillos que caen de las 9999 en 1). Sprites pixelados en las dos vistas y el cambio de vista con interferencia de
+  tele. Las salidas se reparten para que siempre dé tiempo a llegar; la demo juega sola.
+· Menús de los juegos: la tarjeta (menú, ayuda, fin de nivel) se encoge para caber entera en la ventana (fitCard en common.js).
   Vídeos: herramientas/grabador/23_demos_maquinitas.bat (vertical y horizontal; --solo admite ids separados por «:»).
 · Web (v2.38): categorías y subcategorías (categories.parent), menú sin scroll horizontal, configuración por dominio en la
   tabla domain_config (/cms → 🎨 Dominio) y la misma web para varios dominios o carpetas (LEEME_DOMINIOS.txt).
