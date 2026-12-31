@@ -22,19 +22,17 @@ def web(u):
     h=pathlib.Path('/tmp/h').read_text(errors='replace').lower()
     fin=b.rstrip()[-12:]
     return c,float(t),len(b),fin,'x-cache-web: hit' in h
-H='2409eaec85ad60b68392cdcc58fb9f59020ba9aadd8083d0d8d7af661302a3c1'
-V='.htcopia-index-20261231'; N='copias_seguridad/index-20261231.php.txt'
-def borra(n): curl(D,'-o','/dev/null','-Q','-DELE cuponesdescuento/'+n)
-x=bajar(V)
-if x is None or hashlib.sha256(x).hexdigest()!=H: sys.exit('No encuentro la copia; no se cambia nada')
-REGLA=b'<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n'
-def pon(d,n):
-    pathlib.Path('/tmp/x').write_bytes(d); return curl(D+n,'--ftp-create-dirs','-T','/tmp/x').returncode==0 and bajar(n)==d
-if not pon(REGLA,'copias_seguridad/.htaccess') or not pon(x,N): sys.exit('No se pudo mover; la copia sigue donde estaba')
-print('copia identica en la carpeta cerrada; desde la web da:',web('/'+N)[0])
-if web('/'+N)[0]=='403':
-    for n in (V,'index-anterior.bak'):
-        if bajar(n)==x: borra(n)
-        print('retirada',n,bajar(n) is None,web('/'+n)[0])
-for u in ('/','/ofertas-cerca-de-mi/madrid','/codigos-descuento/shein'): r=web(u); print(u,r[0],round(r[1]*1000),'ms','CACHE' if r[4] else '')
-print({n:hashlib.sha256(bajar(n)).hexdigest()[:16] for n in('index.php','web.php')})
+def h(b): return hashlib.sha256(b).hexdigest()[:16]
+MIAS={'2409eaec85ad60b6','3334e88c50786f8f','61fa047f4b5dfe82','1d7afa88815188ac','5ba52e106fc9501e'}
+N='copias_seguridad/index-20261231.php.txt'
+if h(bajar(N) or b'')!='2409eaec85ad60b6': sys.exit('La copia no esta bien; no se borra nada')
+C='.htcopia-index-20261231'
+for n in (C,C+'.subida.bak','index-anterior.bak','index-anterior.bak.subida.bak','index.php.subida.bak','web.php.subida.bak'):
+    x=bajar(n)
+    if x is None: print('no existe',n); continue
+    if h(x) not in MIAS: print('NO es mio, no se toca',n); continue
+    curl(D,'-o','/dev/null','-Q','-DELE '+n)      # el guion: tras entrar en la carpeta
+    print('retirado',n,bajar(n) is None,'web:',web('/'+n)[0])
+print('copia:',h(bajar(N))=='2409eaec85ad60b6','web:',web('/'+N)[0])
+print({n:h(bajar(n)) for n in('index.php','web.php')})
+for u in ('/','/ofertas-cerca-de-mi/madrid','/codigos-descuento/shein','/ofertas-amazon'): r=web(u); print(u,r[0],round(r[1]*1000),'ms','CACHE' if r[4] else '')
