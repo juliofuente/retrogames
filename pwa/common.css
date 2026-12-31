@@ -234,19 +234,22 @@ html.pix .pill b { font-family: "PressStart", ui-monospace, monospace; font-size
 html.pix .pill, html.pix .hb { border-radius: 4px; }
 html.pix .pill { border-width: 2px; box-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
 
-/* pantalla de inicio en ordenador: tarjeta ancha en dos columnas (título y cómo se juega · botones), sin scroll */
-@media (min-width: 820px) and (min-height: 480px) {
-  html:not(.tv) .card.menu { width: min(900px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: center; padding: 22px 26px 20px; }
+/* pantalla de inicio en ordenador (o cualquier pantalla apaisada): tarjeta ancha en dos columnas (título y cómo se juega ·
+   botones) y, si hay bloque de anuncio, una tercera columna para él. Así cabe sin scroll y no queda espacio vacío. */
+@media (min-width: 760px) and (min-aspect-ratio: 1/1) {
+  html:not(.tv) .card.menu { width: min(1080px, 96vw); display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); column-gap: 34px; align-items: center; padding: 22px 30px 20px; }
+  html:not(.tv) .card.menu:has(> .adbox) { width: min(1360px, 97vw); grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr) 320px; }
   html:not(.tv) .card.menu .mcol.ml { min-width: 0; }
   html:not(.tv) .card.menu .mcol.mr { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   html:not(.tv) .card.menu .mcol.mr .b.wide { margin: 0; }
-  html:not(.tv) .card.menu .howto .help { max-height: 34vh; overflow-y: auto; }
+  html:not(.tv) .card.menu .howto .help { max-height: 40vh; overflow-y: auto; font-size: 15.5px; line-height: 1.5; }
   html:not(.tv) .card.menu .logo { height: 112px; }
-  html:not(.tv) .card.menu h1.ttl { font-size: 40px; }
+  html:not(.tv) .card.menu h1.ttl { font-size: 44px; }
+  html:not(.tv) .card.menu > .adbox { margin: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; min-height: 250px; }
 }
 
 /* huecos de anuncio dentro del juego (bloques fijos de AdSense; pwa/common.js · adBox) */
 .adbox { margin: 14px auto 0; width: 100%; max-width: 728px; min-height: 60px; text-align: center; }
 .adbox small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .7; margin-bottom: 4px; }
 .adbox ins { min-height: 50px; }
-.card.menu .adbox { grid-column: 1 / -1; }
+.card.menu > .adbox { min-width: 0; }

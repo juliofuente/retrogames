@@ -890,7 +890,7 @@
     let focusEl = null;
     function show(html, kind) {
       ov.innerHTML = '<div class="card ' + (kind || '') + '">' + html + '</div>'; ov.classList.add('on');
-      fitCard();
+      fitCard(); [400, 1500, 3500].forEach((ms) => setTimeout(() => { if (ov.classList.contains('on')) fitCard(); }, ms));   // las barras de otras webs (Google…) llegan tarde
       if (TV) { focusEl = null; const f = ov.querySelector('.pri') || focusables()[0]; setFocus(f); }
     }
     /* que la tarjeta (menú, ayuda, fin de nivel) quepa entera en la pantalla: si es más alta que la ventana, se encoge
@@ -898,7 +898,9 @@
        también con barras de otras webs encima (avisos de Google, banners). */
     function fitCard() {
       const c = ov.querySelector('.card'); if (!c) return;
-      c.style.zoom = ''; const cs = getComputedStyle(ov), avail = ov.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, h = c.offsetHeight;
+      c.style.zoom = ''; ov.style.paddingTop = '';
+      try { const el = document.elementFromPoint(innerWidth / 2, 3); if (el && !ov.contains(el) && el !== ov) { let e = el; while (e && e !== document.body && getComputedStyle(e).position !== 'fixed') e = e.parentElement; if (e && e !== document.body) { const b = e.getBoundingClientRect().bottom; if (b > 0 && b < innerHeight * 0.3) ov.style.paddingTop = (b + 10) + 'px'; } } } catch (e) { /* nada */ }
+      const cs = getComputedStyle(ov), avail = ov.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, h = c.offsetHeight;
       if (h > avail && avail > 120) c.style.zoom = String(Math.max(0.62, avail / h));
     }
     addEventListener('resize', () => { if (ov.classList.contains('on')) fitCard(); });
@@ -914,7 +916,7 @@
     function adBox(where) {
       const C = window.ARCADE_ADS; if (!C || !C.slots || !C.slots[where] || REC || SHOT || A.playable || TV || A.single || g.demoOn) return '';
       if (where === 'panel' && (adPanels++ % Math.max(1, C.every || 3)) !== 0) return '';
-      return `<div class="adbox"><small>${T('Publicidad', 'Advertisement')}</small><ins class="adsbygoogle" style="display:block" data-ad-client="${C.client}" data-ad-slot="${C.slots[where]}" data-ad-format="horizontal" data-full-width-responsive="true"></ins></div>`;
+      return `<div class="adbox"><small>${T('Publicidad', 'Advertisement')}</small><ins class="adsbygoogle" style="display:block" data-ad-client="${C.client}" data-ad-slot="${C.slots[where]}" data-ad-format="${where === 'menu' && innerWidth >= 1000 && innerWidth > innerHeight ? 'auto' : 'horizontal'}" data-full-width-responsive="true"></ins></div>`;
     }
     function adFill() { if (!ov.querySelector('.adbox ins:not([data-adsbygoogle-status])')) return; ov.querySelectorAll('.adbox ins:not([data-adsbygoogle-status])').forEach(() => { try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { /* bloqueador */ } }); }
     function menu() {
@@ -950,7 +952,7 @@
         <button class="b wide" data-act="demo">👀 ${T('Ver demo', 'Watch demo')}</button>
         ${players}${lv}
         <div class="row">${toggles()}${favBtn}</div>
-        <div class="row">${homeLink('b sm ghost', T('Todos los juegos', 'All games'))}${modeBtn()}${langBtn()}</div>${adBox('menu')}</div>`, 'menu');
+        <div class="row">${homeLink('b sm ghost', T('Todos los juegos', 'All games'))}${modeBtn()}${langBtn()}</div></div>${adBox('menu')}`, 'menu');
       adFill();
       const r = ov.querySelector('.lvr');
       if (r) r.addEventListener('input', () => { const go = ov.querySelector('.lvgo'); go.dataset.lv = r.value; go.textContent = '▶ ' + LV + ' ' + r.value; });
