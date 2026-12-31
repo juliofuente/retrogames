@@ -520,8 +520,10 @@ function listaPs(int $desde, int $n): ?array
     nodosPs($j['data'] ?? null, $l);
     if ($cod === 200 && $l) return [$l, (int) (buscarClave($j, 'totalCount') ?? 0)];
     if ($cod === 200 && isset($j['data']) && empty($j['errors']) && $desde > 0) return [[], $desde];
-    registro("PlayStation: la lista ha respondido $cod" . (isset($j['errors'][0]['message']) ? ' (' . mb_substr((string) $j['errors'][0]['message'], 0, 160) . ')' : '')
+    $e = ("la lista ha respondido $cod" . (isset($j['errors'][0]['message']) ? ' (' . mb_substr((string) $j['errors'][0]['message'], 0, 160) . ')' : '')
         . (isset($j['data']) ? ', sin productos reconocibles; claves: ' . mb_substr(json_encode(array_keys((array) $j['data'])), 0, 160) : ''));
+    meta('ps_error', $e);
+    registro("PlayStation: $e");
     return null;
 }
 
@@ -533,7 +535,10 @@ function sincronizarPs(int $limite): void
     $sigue = meta('ps_desde');
     $sigue = $sigue === null || $sigue === '' ? null : (int) $sigue;
     if ($sigue === null && time() - (int) meta('ps_sync') < $CFG['ps_horas_sync'] * 3600) return;
-    if (time() - (int) meta('ps_fallo') < 1800) return; // tras un fallo, no insistir
+    if (time() - (int) meta('ps_fallo') < 1800) { // tras un fallo, no insistir
+        registro('PlayStation: en pausa hasta las ' . date('H:i', (int) meta('ps_fallo') + 1800) . '. Último error: ' . meta('ps_error'));
+        return;
+    }
     if ($sigue === null) {
         meta('ps_antes', (int) meta('ps_ciclo'));
         meta('ps_ciclo', time());
@@ -724,6 +729,10 @@ function cron(): void
     db();
     $f = fopen($CFG['dir_datos'] . '/cron.lock', 'c');
     if (!flock($f, LOCK_EX | LOCK_NB)) exit("Ya hay otra actualización en marcha\n");
+    if ($inicio && !isset($_GET['e'])) { // al lanzarla a mano se reintenta PlayStation aunque acabe de fallar
+        meta('ps_fallo', 0);
+        meta('ps_fallo_ficha', 0);
+    }
     $limite = time() + $CFG['segundos'];
     if (time() - (int) meta('sync') > $CFG['horas_sync'] * 3600) sincronizar();
     $ps = function (string $f, int $hasta) {
@@ -733,6 +742,7 @@ function cron(): void
         } catch (Throwable $e) {
             if (db()->inTransaction()) db()->rollBack();
             meta('ps_fallo', time());
+            meta('ps_error', $e->getMessage());
             registro('PlayStation: ' . $e->getMessage());
         }
     };
