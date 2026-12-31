@@ -25,7 +25,7 @@ jobs:
           password: ${{ secrets.FTPPASS }}
           protocol: ftps
           security: loose
-          server-dir: ./
+          server-dir: ./microblog/   # el usuario FTP entra en /home/correote
           state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
@@ -51,7 +51,7 @@ jobs:
           password: ${{ secrets.FTPPASS }}
           protocol: ftps
           security: loose
-          server-dir: ./
+          server-dir: ./microblog/   # el usuario FTP entra en /home/correote
           state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
@@ -76,7 +76,7 @@ jobs:
           password: ${{ secrets.FTPPASS }}
           protocol: ftps
           security: loose
-          server-dir: ./
+          server-dir: ./microblog/   # el usuario FTP entra en /home/correote
           state-name: .ftp-deploy-sync-state-v2.json
           exclude: |
             **/.git*
