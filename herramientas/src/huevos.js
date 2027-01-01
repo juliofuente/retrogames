@@ -43,7 +43,7 @@
     music: { mode: 'major', bpm: 126, wave: 'square', style: 'arcade', root: 62 }, voice: { wave: 'square', mul: 1, echo: 0.1 },
     /*EN*/ en: { title: 'Eggs', tag: 'Not a single one breaks', help: 'Four hens lay eggs that roll down four ramps. Use the four buttons (<b>▲ ▼</b> on each side) so the wolf holds the basket at the end of the ramp where the next egg arrives. Everything moves in steps, like the famous LCD handhelds. Three broken eggs and it is over. The <b>LCD ⇄ HD</b> switch changes the look.', tvHelp: 'Arrows choose the ramp.', dict: {} },
     /*TV*/ tvHelp: 'Las flechas eligen la rampa.',
-    id: 'huevos', title: 'Huevos', emoji: '🥚', color: '#ffd43b', origin: 'Egg (Game & Watch, 1981) / Nu, Pogodi! (Elektronika IM-02)',
+    id: 'huevos', title: 'Huevos', emoji: '🥚', color: '#ffd43b', origin: 'Egg (Game & Watch, 1981) / Nu, Pogodi! (Elektronika, 1984)',
     help: 'Cuatro gallinas ponen huevos que bajan rodando por cuatro rampas. Con los cuatro botones (<b>▲ ▼</b> a cada lado) el lobo pone la cesta al final de la rampa por la que llega el siguiente huevo. Todo va a saltos, como en las maquinitas más famosas. Con tres huevos rotos se acaba. El interruptor <b>LCD ⇄ HD</b> cambia el aspecto.',
   });
 })();

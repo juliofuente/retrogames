@@ -103,6 +103,8 @@ $AGES = []; foreach ($db->query('SELECT * FROM age_groups ORDER BY sort') as $r)
 $GAMES = []; foreach ($db->query('SELECT * FROM games WHERE deleted_at IS NULL ORDER BY sort') as $r) { $r['based'] = []; $r['ages'] = []; $GAMES[$r['id']] = $r; }
 foreach ($db->query('SELECT * FROM game_age_groups') as $r) if (isset($GAMES[$r['game_id']])) $GAMES[$r['game_id']]['ages'][] = $r['age_group_id'];
 foreach ($db->query('SELECT * FROM based_on ORDER BY game_id, sort') as $r) if (isset($GAMES[$r['game_id']])) $GAMES[$r['game_id']]['based'][] = $r;
+$ORIG = []; try { foreach ($db->query('SELECT * FROM originals') as $r) $ORIG[$r['name']] = $r; } catch (Throwable $e) {}   // descripción de los juegos originales en los que se basan
+foreach ($GAMES as &$gg) foreach ($gg['based'] as &$bb) { $bb['desc_es'] = $ORIG[$bb['name']]['desc_es'] ?? ''; $bb['desc_en'] = $ORIG[$bb['name']]['desc_en'] ?? ''; } unset($gg, $bb);
 /* categorías y subcategorías (categories.parent). Una subcategoría cuya principal no existe (borrada) tampoco existe. */
 $hasParent = isset(reset($CATS)['parent']) || array_key_exists('parent', (array)reset($CATS));
 foreach ($CATS as $id => &$c) { $c['parent'] = $hasParent ? (string)($c['parent'] ?? '') : ''; } unset($c);
@@ -1130,7 +1132,7 @@ function page_game(array $g): void {
     [T('¿Se puede jugar sin conexión?', 'Can I play offline?'), T('Necesita conexión para cargarse; una vez abierto, la partida sigue aunque se corte internet.', 'It needs a connection to load; once open, the game keeps running even if the connection drops.')],
     [T('¿Se puede jugar en la tele con el mando?', 'Can I play it on a TV with the remote?'), $g['tv'] ? T('Sí, en Android TV, Google TV o Fire TV. ', 'Yes, on Android TV, Google TV or Fire TV. ') . plain(f($g, 'tvhelp')) . T(' Pueden jugar hasta 4 personas por turnos.', ' Up to 4 people can play taking turns.') : T('No: este juego necesita pantalla táctil.', 'No: this game needs a touch screen.')],
   ];
-  if ($based) $faq[] = [T('¿En qué juego se inspira ' . $t . '?', 'What game is ' . $t . ' inspired by?'), T('Recrea la mecánica de ', 'It recreates the mechanics of ') . $based . T(', con gráficos de emojis, hasta 120 niveles con modos fácil, normal y difícil y controles táctiles.', ', with emoji graphics, up to 120 levels with easy, normal and hard modes and touch controls.')];
+  if ($based) $faq[] = [T('¿En qué juego se inspira ' . $t . '?', 'What game is ' . $t . ' inspired by?'), T('Recrea la mecánica de ', 'It recreates the mechanics of ') . $based . T(', con gráficos de emojis, hasta 120 niveles con modos fácil, normal y difícil y controles táctiles.', ', with emoji graphics, up to 120 levels with easy, normal and hard modes and touch controls.') . (f($g['based'][0], 'desc') !== '' ? ' ' . $g['based'][0]['name'] . ': ' . f($g['based'][0], 'desc') : '')];
   ob_start(); ?>
   <?= crumbs_html($crumbs) ?>
   <article>
@@ -1171,6 +1173,12 @@ function page_game(array $g): void {
       </dl>
     </section>
   </div>
+  <?php $orig = array_values(array_filter($g['based'], function ($b) { return f($b, 'desc') !== ''; })); if ($orig): ?>
+  <section class="box orig" style="margin-top:22px">
+    <h2 style="margin-top:0"><?= h(count($orig) > 1 ? T('Los juegos originales', 'The original games') : T('El juego original', 'The original game')) ?></h2>
+    <?php foreach ($orig as $b): ?><h3 style="margin:.6em 0 .2em"><?= h($b['name']) ?><?php if ($b['publisher'] || $b['year']): ?> <small style="opacity:.7;font-weight:400">(<?= h(trim(($b['publisher'] ?? '') . ($b['publisher'] && $b['year'] ? ', ' : '') . ($b['year'] ?? ''))) ?>)</small><?php endif; ?></h3><p style="margin:0 0 .4em"><?= h(f($b, 'desc')) ?></p><?php endforeach; ?>
+  </section>
+  <?php endif; ?>
   </article>
   <h2><?= h(T('Preguntas frecuentes', 'FAQ')) ?></h2>
   <?php foreach ($faq as $qa): ?><details class="faq"><summary><?= h($qa[0]) ?></summary><p><?= h($qa[1]) ?></p></details><?php endforeach; ?>

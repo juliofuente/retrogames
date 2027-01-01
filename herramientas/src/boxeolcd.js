@@ -53,7 +53,7 @@
     music: { mode: 'minor', bpm: 136, wave: 'square', style: 'march', root: 58 }, voice: { wave: 'square', mul: 1, echo: 0.1 },
     /*EN*/ en: { title: 'LCD Boxing', tag: 'Block and hit back', help: 'Your rival always warns you: he pulls his glove back high or low and throws the punch on the next step. Raise or lower your guard with <b>▲ ▼</b> to block it. If you block it, he is dizzy for a moment: hit him with <b>👊</b> before he recovers. Every punch you land is a point. Three punches taken and it is over. The <b>LCD ⇄ HD</b> switch changes the look.', tvHelp: '↑ ↓ guard · OK punches.', dict: {} },
     /*TV*/ tvHelp: '↑ ↓ guardia · OK golpea.',
-    id: 'boxeolcd', title: 'Boxeo LCD', emoji: '🥊', color: '#ff6b6b', origin: 'Boxing / Punch-Out!! (Game & Watch, 1984)',
+    id: 'boxeolcd', title: 'Boxeo LCD', emoji: '🥊', color: '#ff6b6b', origin: 'Punch-Out!! (Game & Watch, 1984)',
     help: 'Tu rival siempre avisa: echa el guante atrás arriba o abajo y suelta el golpe al paso siguiente. Sube o baja la guardia con <b>▲ ▼</b> para pararlo. Si lo paras, se queda grogui un momento: dale con <b>👊</b> antes de que se recupere. Cada golpe que das es un punto. Con tres golpes recibidos se acaba. El interruptor <b>LCD ⇄ HD</b> cambia el aspecto.',
   });
 })();

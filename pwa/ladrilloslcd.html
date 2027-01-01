@@ -92,7 +92,7 @@
     music: { mode: 'minor', bpm: 140, wave: 'square', style: 'arcade', root: 64 }, voice: { wave: 'square', mul: 1, echo: 0.1 },
     /*EN*/ en: { title: 'LCD Bricks', tag: 'Make lines, keep it low', help: 'The famous falling bricks of the 9999-in-1 handhelds. Pieces of four bricks fall one step at a time: move them with <b>◀ ▶</b>, turn them with <b>⟳</b> and drop them faster with <b>▼</b>. Every full row disappears and counts as a line. If the pile reaches the top you lose a life and the board is cleared. The <b>LCD ⇄ HD</b> switch changes the look.', tvHelp: '◀ ▶ move · ↑ turn · ↓ drop.', dict: {} },
     /*TV*/ tvHelp: '◀ ▶ mueven · ↑ gira · ↓ baja.',
-    id: 'ladrilloslcd', title: 'Ladrillos LCD', emoji: '🧱', color: '#69db7c', origin: 'Brick Game 9999 in 1 (Tetris)',
+    id: 'ladrilloslcd', title: 'Ladrillos LCD', emoji: '🧱', color: '#69db7c', origin: 'Tetris LCD (Brick Game)',
     help: 'Los famosos ladrillos que caen de las maquinitas de 9999 juegos. Las piezas de cuatro ladrillos bajan a saltos: muévelas con <b>◀ ▶</b>, gíralas con <b>⟳</b> y bájalas más deprisa con <b>▼</b>. Cada fila completa desaparece y cuenta como una línea. Si el montón llega arriba, pierdes una vida y se vacía el tablero. El interruptor <b>LCD ⇄ HD</b> cambia el aspecto.',
   });
   function spawn(s, g) { s.pc = { k: s.next, r: 0, x: 3, y: -1, id: ++pid }; s.next = KINDS[Math.floor(Math.random() * 7)]; if (!fits(s.bd, s.pc)) { s.pc = null; L.miss(s, g, []); } }

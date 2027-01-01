@@ -10,8 +10,12 @@ Fecha: 31-12-2026 · Versión de la PWA (games.js → ARCADE_VERSION): 2.39.0
   Carreras de ladrillos (Brick Game); y después Huevos (Egg / Nu, Pogodi!), Malabares (Ball), Cocinero (Chef), Puente de
   tortugas (Turtle Bridge), Banderas (Flagman, de memoria), Topos (Vermin), Fábrica de cajas (Mario Bros.) y Ladrillos LCD
   (los ladrillos que caen de las 9999 en 1); y La espada del héroe (Zelda), El gorila del andamio (Donkey Kong), Corre y
-  salta (Super Mario Bros.), Tenis LCD (Snoopy Tennis), Boxeo LCD (Boxing / Punch-Out!!) e Invernadero (Green House). Sprites pixelados en las dos vistas y el cambio de vista con interferencia de
+  salta (Super Mario Bros.), Tenis LCD (Snoopy Tennis), Boxeo LCD (Boxing / Punch-Out!!) e Invernadero (Green House); y El monito de las lianas (Donkey Kong Jr.), El domador (Lion), El marinero forzudo (Popeye) y Botes salvavidas (Life Boat). Sprites pixelados en las dos vistas y el cambio de vista con interferencia de
   tele. Las salidas se reparten para que siempre dé tiempo a llegar; la demo juega sola.
+· El juego original: en la página de cada juego, bajo la ficha, sale «El juego original» con una descripción del juego en el
+  que se inspira (tabla originals de data/arcade.sqlite: name = el nombre tal cual sale en based_on, desc_es, desc_en; se
+  rellena desde herramientas/originales/*.tsv). De momento están todas las maquinitas LCD; el resto de juegos no la
+  muestra hasta que tenga su fila. También se añade a la respuesta de «¿En qué juego se inspira…?».
 · Menús de los juegos: la tarjeta (menú, ayuda, fin de nivel) se encoge para caber entera en la ventana (fitCard en common.js).
   Vídeos: herramientas/grabador/23_demos_maquinitas.bat (vertical y horizontal; --solo admite ids separados por «:»).
 · Web (v2.38): categorías y subcategorías (categories.parent), menú sin scroll horizontal, configuración por dominio en la
