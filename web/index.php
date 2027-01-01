@@ -104,7 +104,7 @@ const IGUALES = ['Deporte' => 'Deportes', 'Puzzle' => 'Puzle', 'Puzles' => 'Puzl
 function actualizarBd(PDO $db): void
 {
     $v = (int) $db->query('PRAGMA user_version')->fetchColumn();
-    if ($v >= 6) return;
+    if ($v >= 7) return;
     $col = function (string $c) use ($db) {
         try {
             $db->exec("ALTER TABLE juegos ADD COLUMN $c");
@@ -143,7 +143,12 @@ function actualizarBd(PDO $db): void
     $db->exec("UPDATE juegos SET clave=normal(titulo) WHERE ref IS NOT NULL;
         CREATE INDEX IF NOT EXISTS i_clave ON juegos(clave);
         UPDATE juegos SET ficha_ts=0 WHERE ref IS NOT NULL AND edad IS NULL;
-        PRAGMA user_version=6;");
+        ");
+    // Versión 7: volver a leer Steam (faltaban las notas), géneros unificados y día de la primera carga de demos
+    foreach (IGUALES_STEAM as $de => $a) $db->exec("UPDATE juegos SET generos=trim(replace('|'||generos||'|', '|$de|', '|$a|'), '|') WHERE consola=9 AND instr('|'||generos||'|', '|$de|') AND NOT instr('|'||generos||'|', '|$a|')");
+    $db->exec("UPDATE meta SET v='0' WHERE k IN ('st_sync','std_sync');
+        INSERT OR IGNORE INTO meta (k,v) SELECT replace(k,'_base','_alta'),'2026-12-31' FROM meta WHERE k IN ('psd_base','std_base');
+        PRAGMA user_version=7;");
 }
 
 function meta(string $k, $v = null)
@@ -546,6 +551,7 @@ function recorrer(string $k, string $nombre, int $max, float $horas, int $limite
             // Lo que falte en dos recorridos seguidos ya no está (en uno solo puede ser que cambiara de página)
             $final((int) meta("{$k}_antes"));
             meta("{$k}_sync", time());
+            if (!$base) meta("{$k}_alta", gmdate('Y-m-d'));
             meta("{$k}_base", 1);
         }
         db()->commit();
@@ -829,6 +835,9 @@ function detallesPs(int $limite): void
 
 /* ------------------------------------------------- 6. Steam */
 
+/** Géneros de Steam con el nombre que llevan en el resto de la web */
+const IGUALES_STEAM = ['Rol' => 'Juegos de rol', 'Carreras' => 'Conducción/Carreras', 'Simuladores' => 'Simulación'];
+
 /** "24 SEP 2026" => 2026-09-24 */
 function fechaSteam(string $t): ?string
 {
@@ -858,7 +867,8 @@ function paginaSteam(string $k, string $filtro, int $desde): ?array
             $l[] = null;
             continue;
         }
-        $res = preg_match('/El (\d+)\s*% de las ([\d.,]+) reseñas/u', $x('/data-tooltip-html="([^"]*reseñas[^"]*)"/u'), $m) ? [(int) $m[1], (int) preg_replace('/\D/', '', $m[2])] : [null, null];
+        // "Muy positivas<br>El 92 % de las 24,057 reseñas…": solo los números, sin depender de espacios ni acentos
+        $res = preg_match('/(\d+)\D{0,12}%\D+?(\d[\d.,]*)/', $x('/search_review_summary[^>]*data-tooltip-html="([^"]*)"/'), $m) ? [(int) $m[1], (int) preg_replace('/\D/', '', $m[2])] : [null, null];
         $img = $x('/<img src="([^"]+)"/');
         $l[] = ['ref' => "S$id", 'titulo' => $tit, 'url' => $CFG['url_steam_web'] . "/app/$id/", 'cons' => 9, 'img' => $img, 'cuad' => $img,
             're' => precioPs($x('~discount_original_price">([^<]+)<~')), 'of' => (int) $x('/data-price-final="(\d+)"/') / 100,
@@ -922,6 +932,7 @@ function detallesSteam(int $limite): void
             continue;
         }
         $gen = array_values(array_diff(array_map(fn($x) => $x['description'] ?? '', $d['genres'] ?? []), ['', 'Gratis', 'Free to Play', 'Free To Play', 'Acceso anticipado']));
+        $gen = array_values(array_unique(array_map(fn($x) => IGUALES_STEAM[$x] ?? $x, $gen)));
         $cat = array_column($d['categories'] ?? [], 'id');
         $modos = array_keys(array_filter(['Un jugador' => in_array(2, $cat), 'Cooperativo' => (bool) array_intersect($cat, [9, 38, 39, 48]),
             'Multijugador' => (bool) array_intersect($cat, [1, 9, 20, 27, 36, 37, 38, 39, 47, 48, 49])]));
@@ -1422,6 +1433,11 @@ p{margin:.7em 0;max-width:68ch}
 .hero .t a{text-decoration:none}.hero .t a:hover{text-decoration:underline}
 .hero .m{color:#ddd5f7}
 
+/* Últimos añadidos: lista sin imágenes */
+.ul{list-style:none;margin:0;padding:0}.ul li{display:grid;grid-template-columns:8.5rem 1fr auto 6.5rem;gap:4px 16px;align-items:center;padding:9px 0;border-bottom:1px solid #d9d2ee}
+.ul .eq{justify-self:start;padding:5px 10px;border-radius:4px;background:var(--etiqueta);color:#20124d;font-weight:700;font-size:.9rem;text-decoration:none;white-space:nowrap}.ul .eq.de{background:#e3dcf7}
+.ul .no2{min-width:0;overflow-wrap:anywhere;font-weight:600}.ul .pu{white-space:nowrap;text-align:right}.ul .cd{text-align:right;font-size:.9rem;color:#5b4f80}
+@media(max-width:640px){.ul li{grid-template-columns:auto 1fr auto;gap:4px 12px}.ul .no2{grid-column:1/-1;order:2}.ul .pu{text-align:left}}
 /* Carrusel de la portada: todas las láminas ocupan el mismo hueco y solo se ve una */
 .ca{min-width:0}.ca .pi{display:grid}.ca .la{grid-area:1/1;min-width:0;visibility:hidden;opacity:0;transition:opacity .35s,visibility .35s}
 .ca .la.on{visibility:visible;opacity:1}.ca .do{display:inline-block;margin:0 0 10px;font-weight:700;font-size:1.05rem;color:var(--etiqueta)}
@@ -1816,6 +1832,32 @@ function mejores(array $filtros, int $n): array
     return $l;
 }
 
+/**
+ * Lo último que ha entrado en la web: promos y demos de todas las plataformas, del día más reciente al más antiguo.
+ * Dentro de cada día se alternan los tipos, para que una tanda grande de una tienda no tape a las demás
+ */
+function ultimos(int $n): array
+{
+    $l = [];
+    foreach (['switch', 'ps5', 'steam'] as $p) foreach (['Promo', 'Demo'] as $t) {
+        // Lo de la primera carga no tiene fecha de inicio: se usa el día en que se vio por primera vez
+        $alta = ['ps5' => 'psd_alta', 'steam' => 'std_alta'][$p] ?? '';
+        $fecha = $t === 'Promo' ? 'COALESCE(oferta_inicio,(SELECT MAX(dia) FROM historial h WHERE h.id=juegos.id))'
+            : 'COALESCE(demo_desde,' . ($alta && ($v = meta($alta)) ? db()->quote($v) : 'NULL') . ')';
+        $f = db()->query("SELECT *, $fecha entrada FROM juegos WHERE activa=1 AND consola IN (" . PLAT[$p]['cons'] . ') AND '
+            . ($t === 'Promo' ? "precio_oferta IS NOT NULL AND (oferta_fin IS NULL OR oferta_fin>strftime('%Y-%m-%dT%H:%M:%SZ','now'))" : 'demo=1')
+            . " AND entrada IS NOT NULL ORDER BY date(entrada, '+2 hours') DESC, ranking LIMIT $n")->fetchAll();
+        $puesto = [];
+        foreach ($f as $j) {
+            $dia = dia($j['entrada'], 'Y-m-d');
+            $puesto[$dia] = ($puesto[$dia] ?? 0) + 1;
+            $l[] = ['tipo' => $t, 'plat' => $p, 'dia' => $dia, 'puesto' => $puesto[$dia], 'j' => $j];
+        }
+    }
+    usort($l, fn($a, $b) => [$b['dia'], $a['puesto']] <=> [$a['dia'], $b['puesto']]);
+    return array_slice($l, 0, $n);
+}
+
 /** Portada de toda la web: carrusel con lo destacado de cada plataforma y sus promos y demos con mejor nota y rebaja */
 function portadaTodo(): void
 {
@@ -1864,6 +1906,20 @@ function portadaTodo(): void
     }
     echo '</div></div><div class="an">';
     if (!$bloques) echo '<p>Todavía no hay ofertas cargadas. Vuelve en unos minutos.</p>';
+    if ($ult = ultimos(12)) {
+        echo '<section class="es"><div class="ti"><h2>Últimos añadidos</h2></div><ul class="ul">';
+        foreach ($ult as $u) {
+            $j = $u['j'];
+            $sec = PLAT[$u['plat']]['pre'] . ($u['tipo'] === 'Demo' ? ($u['plat'] === 'switch' ? '/demos-recientes' : '/demos') : '/ofertas-recientes');
+            // Si aún no hay promos nuevas desde la primera carga, esa lista estaría vacía
+            if ($u['tipo'] === 'Promo' && !$j['oferta_inicio']) $sec = PLAT[$u['plat']]['pre'] . '/mejores-ofertas';
+            echo '<li><a class="eq' . ($u['tipo'] === 'Demo' ? ' de' : '') . '" href="' . base() . $sec . '">' . $u['tipo'] . ' ' . CORTA[$j['consola']] . '</a>'
+                . '<a class="no2" href="' . base() . h(rutaJuego($j)) . '">' . h($j['titulo']) . '</a>'
+                . '<span class="pu">' . ($u['tipo'] === 'Demo' ? 'Gratis' : euros($j['precio_oferta']) . ' <b>-' . (int) $j['descuento'] . '%</b>') . '</span>'
+                . '<span class="cd">' . ucfirst(strip_tags(cuando($j['entrada']))) . '</span></li>';
+        }
+        echo '</ul></section>';
+    }
     foreach ($bloques as [$t, $r, $l]) {
         echo '<section class="es"><div class="ti"><h2>' . h($t) . '</h2><a href="' . base() . $r . '">Ver ' . 'todas las ' . h(mb_strtolower(strtok($t, ' '))) . ' de ' . h(substr(strstr($t, ' '), 1)) . '</a></div><div class="fila">';
         foreach ($l as $j) tarjeta($j);
